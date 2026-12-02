@@ -16,7 +16,7 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
-  <link rel="stylesheet" href="./style.css?v=20261202-2">
+  <link rel="stylesheet" href="./style.css?v=20261202-3">
 </head>
 <body>
   <div class="page-shell">
@@ -101,7 +101,7 @@
           <button id="share-btn" type="button" class="btn btn-secondary btn-sm">条件を共有</button>
         </div>
         <ol id="event-list" class="event-list" aria-live="polite"></ol>
-        <p class="sample-note" id="sample-note" hidden>※ 表示しているのはデモ用のサンプルイベントです（実在のイベントではありません）。</p>
+        <p class="sample-note" id="sample-note" hidden>※ 表示しているのはデモ用のサンプルイベントです（実在のイベントではありません）。申し込みリンクから、街コンジャパン・オミカレで各エリアの実在イベントを検索・申し込みできます。</p>
       </section>
 
       <section class="map-col" aria-label="地図">
@@ -111,10 +111,16 @@
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <p class="footer-brand">© 出会いレーダー</p>
+        <div class="footer-brand">
+          <span>© 出会いレーダー</span>
+          <span class="footer-visitors" id="footer-visitors" hidden>
+            <span>来訪者数</span>
+            <span class="footer-visitors-count" id="footer-visitors-count"></span>
+          </span>
+        </div>
         <div class="footer-links">
           <button type="button" class="footer-link-btn" id="footer-license-btn" data-open-license>広告非表示</button>
-          <a class="footer-link-btn" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">地図データ © OpenStreetMap</a>
+          <a class="footer-link-btn" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">地図データ © OpenStreetMap</a>
         </div>
       </div>
     </footer>
@@ -180,7 +186,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="./license.js?v=20261202-2"></script>
-  <script src="./app.js?v=20261202-2"></script>
+  <script src="./license.js?v=20261202-3"></script>
+  <script src="./app.js?v=20261202-3"></script>
 </body>
 </html>

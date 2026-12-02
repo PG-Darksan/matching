@@ -4,13 +4,48 @@
   // ---------------------------------------------------------------------------
   // Settings
   // ---------------------------------------------------------------------------
-  const EVENTS_URL = './data/events.json';
+  const EVENTS_URL = './data/events.json?v=20261202-3';
   const DEFAULT_CENTER = { lat: 35.6812, lng: 139.7671, label: '東京駅' };
   const DEFAULT_RADIUS_KM = 10;
   const MAX_RADIUS_KM = 100;
   const GEOCODE_ENDPOINT = 'https://nominatim.openstreetmap.org/search';
+  const GEOCODE_TIMEOUT_MS = 10000;
   const PREFS_KEY = 'deai-radar.prefs.v1';
   const DOW = ['日', '月', '火', '水', '木', '金', '土'];
+  const JST_OFFSET_MS = 9 * 3600 * 1000;
+
+  // Footer visitor counter: each browser is counted once per day with the Abacus counting API.
+  // VISITOR_COUNT_OFFSET is added to the number shown (set it to 0 to show the raw count).
+  const VISITOR_API = 'https://abacus.jasoncameron.dev';
+  const VISITOR_COUNTER = 'matching-hisator-notebook/visitors';
+  const VISITOR_COUNT_OFFSET = 0;
+  const VISITOR_DAY_KEY = 'deai-radar.visitor-day.v1';
+
+  const PORTAL_PREF_SLUGS = Object.freeze({
+    東京: 'tokyo',
+    神奈川: 'kanagawa',
+    埼玉: 'saitama',
+    千葉: 'chiba',
+    大阪: 'osaka',
+    京都: 'kyoto',
+    兵庫: 'hyogo',
+    愛知: 'aichi',
+    福岡: 'fukuoka',
+    北海道: 'hokkaido',
+    宮城: 'miyagi',
+    広島: 'hiroshima',
+    沖縄: 'okinawa',
+  });
+
+  const MACHICON_CATEGORY_PATHS = Object.freeze({
+    街コン: '',
+    婚活パーティー: 'categories/konkatsu/',
+    趣味コン: 'interests/',
+    スポーツ: 'interests/sports/',
+    アウトドア: 'interests/outdoor/',
+    料理: 'interests/learn/cooking/',
+    謎解き: 'features/escape/',
+  });
 
   const licenseApi = window.hisatorLicense || null;
 
@@ -29,6 +64,8 @@
     shareBtn: document.getElementById('share-btn'),
     eventList: document.getElementById('event-list'),
     sampleNote: document.getElementById('sample-note'),
+    footerVisitors: document.getElementById('footer-visitors'),
+    footerVisitorsCount: document.getElementById('footer-visitors-count'),
     toast: document.getElementById('toast'),
     dialogLicense: document.getElementById('dialog-license'),
     licenseBody: document.getElementById('license-body'),
@@ -49,6 +86,10 @@
     events: [],
     isSample: false,
   };
+
+  let centerSeq = 0;
+  let radiusFitTimer = null;
+  let geocodeController = null;
 
   // ---------------------------------------------------------------------------
   // Utilities
@@ -97,7 +138,25 @@
     return String(n).padStart(2, '0');
   }
 
-  function formatTime(d) {
+  // Format event dates in JST (+09:00) so schedules match Japan time regardless of viewer timezone
+  function toJstParts(d) {
+    const j = new Date(d.getTime() + JST_OFFSET_MS);
+    return {
+      year: j.getUTCFullYear(),
+      month: j.getUTCMonth() + 1,
+      day: j.getUTCDate(),
+      dow: j.getUTCDay(),
+      hours: j.getUTCHours(),
+      minutes: j.getUTCMinutes(),
+    };
+  }
+
+  function formatEventTime(d) {
+    const p = toJstParts(d);
+    return pad2(p.hours) + ':' + pad2(p.minutes);
+  }
+
+  function formatLocalTime(d) {
     return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
 
@@ -109,6 +168,39 @@
 
   function isValidLatLng(lat, lng) {
     return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  }
+
+  function cancelPendingFit() {
+    if (radiusFitTimer !== null) {
+      window.clearTimeout(radiusFitTimer);
+      radiusFitTimer = null;
+    }
+  }
+
+  function getPrefSlug(area) {
+    const pref = String(area || '').split('・')[0];
+    return PORTAL_PREF_SLUGS[pref] || null;
+  }
+
+  function getApplyLinks(ev) {
+    const slug = getPrefSlug(ev.area);
+    if (!state.isSample) {
+      return {
+        primaryUrl: ev.url || '',
+        primaryLabel: '詳細・申し込み ↗',
+        subUrl: '',
+        subLabel: '',
+      };
+    }
+    const catPath = MACHICON_CATEGORY_PATHS[ev.category] || '';
+    const primaryUrl = ev.url || (slug ? 'https://machicon.jp/areas/' + slug + '/' + catPath : 'https://machicon.jp/');
+    const subUrl = slug ? 'https://party-calendar.net/area/' + slug : 'https://party-calendar.net/';
+    return {
+      primaryUrl: primaryUrl,
+      primaryLabel: '街コンジャパンで申し込む ↗',
+      subUrl: subUrl,
+      subLabel: 'オミカレで探す ↗',
+    };
   }
 
   let toastTimer = null;
@@ -148,7 +240,7 @@
     );
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
     }).addTo(map);
 
     radiusCircle = L.circle([state.center.lat, state.center.lng], {
@@ -195,6 +287,18 @@
     });
   }
 
+  function updateMarkerSelected(entry, selected) {
+    if (!entry) return;
+    const iconEl = entry.marker.getElement();
+    const pinEl = iconEl ? iconEl.querySelector('.pin') : null;
+    if (pinEl) {
+      pinEl.classList.toggle('is-selected', selected);
+    } else {
+      entry.marker.setIcon(pinIcon(String(entry.index + 1), selected));
+    }
+    entry.marker.setZIndexOffset(selected ? 500 : 0);
+  }
+
   function fitToRadius() {
     if (!map || !radiusCircle) return;
     // No animation: programmatic moves land immediately (an interrupted zoom animation can
@@ -223,9 +327,33 @@
       });
       const popup = el('div');
       popup.appendChild(el('span', 'popup-title', ev.title));
+      const place = [ev.area, ev.venue].filter(Boolean).join('｜');
       popup.appendChild(
-        document.createTextNode(formatEventDate(ev) + '｜' + ev.venue + '（' + formatDistance(item.distance) + '）')
+        el(
+          'span',
+          'popup-meta',
+          formatEventDate(ev) + (place ? '｜' + place : '') + '（' + formatDistance(item.distance) + '）'
+        )
       );
+      const links = getApplyLinks(ev);
+      if (links.primaryUrl || links.subUrl) {
+        const popupActions = el('div', 'popup-actions');
+        if (links.primaryUrl) {
+          const applyLink = el('a', 'popup-apply-link', links.primaryLabel);
+          applyLink.href = links.primaryUrl;
+          applyLink.target = '_blank';
+          applyLink.rel = 'noopener noreferrer';
+          popupActions.appendChild(applyLink);
+        }
+        if (links.subUrl) {
+          const subLink = el('a', 'popup-sub-link', links.subLabel);
+          subLink.href = links.subUrl;
+          subLink.target = '_blank';
+          subLink.rel = 'noopener noreferrer';
+          popupActions.appendChild(subLink);
+        }
+        popup.appendChild(popupActions);
+      }
       marker.bindPopup(popup);
       marker.on('click', function () {
         selectEvent(ev.id, { scrollList: true, panMap: false, keepOpen: true });
@@ -288,7 +416,7 @@
       case 'month':
         return ev.start - now <= 30 * 86400000;
       case 'weekend': {
-        const d = ev.start.getDay();
+        const d = toJstParts(ev.start).dow;
         return d === 0 || d === 6;
       }
       default:
@@ -319,7 +447,7 @@
     return out;
   }
 
-  // Nearest upcoming event outside the radius (to suggest a wider search)
+  // Nearest upcoming event outside the radius (to suggest a wider search or moving there)
   function nearestOutside() {
     const now = new Date();
     let best = null;
@@ -328,7 +456,9 @@
       if (state.category !== 'all' && ev.category !== state.category) continue;
       if (!matchesDate(ev, now)) continue;
       const d = distanceKm(state.center, ev);
-      if (d > state.radiusKm && (!best || d < best)) best = d;
+      if (d > state.radiusKm && (!best || d < best.distance)) {
+        best = { event: ev, distance: d };
+      }
     }
     return best;
   }
@@ -337,12 +467,13 @@
   // Rendering
   // ---------------------------------------------------------------------------
   function formatEventDate(ev) {
-    const s = ev.start;
-    return (s.getMonth() + 1) + '/' + s.getDate() + '(' + DOW[s.getDay()] + ') ' + formatTime(s) + '〜' + formatTime(ev.end);
+    const p = toJstParts(ev.start);
+    return p.month + '/' + p.day + '(' + DOW[p.dow] + ') ' + formatEventTime(ev.start) + '〜' + formatEventTime(ev.end);
   }
 
   function renderCategoryChips() {
-    const cats = Array.from(new Set(state.events.map((e) => e.category)));
+    const now = new Date();
+    const cats = Array.from(new Set(state.events.filter((e) => e.end >= now).map((e) => e.category)));
     if (state.category !== 'all' && !cats.includes(state.category)) state.category = 'all';
     dom.categoryChips.textContent = '';
     ['all'].concat(cats).forEach(function (cat) {
@@ -364,17 +495,19 @@
 
   function buildCard(item, index) {
     const ev = item.event;
-    const li = el('li', 'event-card' + (ev.id === state.selectedId ? ' is-selected' : ''));
+    const isSelected = ev.id === state.selectedId;
+    const li = el('li', 'event-card' + (isSelected ? ' is-selected' : ''));
     li.dataset.id = ev.id;
     li.tabIndex = 0;
     li.setAttribute('aria-label', ev.title);
+    li.setAttribute('aria-expanded', String(isSelected));
 
-    const s = ev.start;
-    const weekend = s.getDay() === 0 || s.getDay() === 6;
+    const p = toJstParts(ev.start);
+    const weekend = p.dow === 0 || p.dow === 6;
     const badge = el('div', 'date-badge' + (weekend ? ' is-weekend' : ''));
-    badge.appendChild(el('span', 'date-month', (s.getMonth() + 1) + '月'));
-    badge.appendChild(el('span', 'date-day', String(s.getDate())));
-    badge.appendChild(el('span', 'date-dow', DOW[s.getDay()] + '曜'));
+    badge.appendChild(el('span', 'date-month', p.month + '月'));
+    badge.appendChild(el('span', 'date-day', String(p.day)));
+    badge.appendChild(el('span', 'date-dow', DOW[p.dow] + '曜'));
     li.appendChild(badge);
 
     const main = el('div', 'event-main');
@@ -391,9 +524,16 @@
       row.appendChild(el('span', cls || '', v));
       facts.appendChild(row);
     }
-    fact('日時', formatTime(s) + '〜' + formatTime(ev.end));
-    fact('場所', ev.area + '｜' + ev.venue);
-    if (ev.ageMin != null && ev.ageMax != null) fact('年齢', ev.ageMin + '〜' + ev.ageMax + '歳');
+    fact('日時', formatEventTime(ev.start) + '〜' + formatEventTime(ev.end));
+    const placeText = [ev.area, ev.venue].filter(Boolean).join('｜');
+    if (placeText) fact('場所', placeText);
+    if (ev.ageMin != null && ev.ageMax != null) {
+      fact('年齢', ev.ageMin + '〜' + ev.ageMax + '歳');
+    } else if (ev.ageMin != null) {
+      fact('年齢', ev.ageMin + '歳以上');
+    } else if (ev.ageMax != null) {
+      fact('年齢', '〜' + ev.ageMax + '歳');
+    }
     if (ev.priceMale != null || ev.priceFemale != null) {
       const parts = [];
       if (ev.priceMale != null) parts.push('男性 ' + formatYen(ev.priceMale));
@@ -406,18 +546,26 @@
     if (ev.description) main.appendChild(el('p', 'event-desc', ev.description));
 
     const actions = el('div', 'event-actions');
-    const mapsLink = el('a', 'btn btn-secondary btn-sm', '経路を調べる ↗');
-    mapsLink.href = 'https://www.google.com/maps/dir/?api=1&destination=' + ev.lat + ',' + ev.lng;
-    mapsLink.target = '_blank';
-    mapsLink.rel = 'noopener';
-    actions.appendChild(mapsLink);
-    if (ev.url) {
-      const detail = el('a', 'btn btn-primary btn-sm', '詳細・申し込み ↗');
-      detail.href = ev.url;
+    const links = getApplyLinks(ev);
+    if (links.primaryUrl) {
+      const detail = el('a', 'btn btn-primary btn-sm', links.primaryLabel);
+      detail.href = links.primaryUrl;
       detail.target = '_blank';
-      detail.rel = 'noopener';
+      detail.rel = 'noopener noreferrer';
       actions.appendChild(detail);
     }
+    if (links.subUrl) {
+      const sub = el('a', 'btn btn-secondary btn-sm', links.subLabel);
+      sub.href = links.subUrl;
+      sub.target = '_blank';
+      sub.rel = 'noopener noreferrer';
+      actions.appendChild(sub);
+    }
+    const mapsLink = el('a', 'btn btn-secondary btn-sm', '経路 ↗');
+    mapsLink.href = 'https://www.google.com/maps/dir/?api=1&destination=' + ev.lat + ',' + ev.lng;
+    mapsLink.target = '_blank';
+    mapsLink.rel = 'noopener noreferrer';
+    actions.appendChild(mapsLink);
     main.appendChild(actions);
 
     li.appendChild(main);
@@ -433,6 +581,7 @@
 
     if (state.selectedId && !results.some((r) => r.event.id === state.selectedId)) {
       state.selectedId = null;
+      if (map) map.closePopup();
     }
 
     dom.eventList.textContent = '';
@@ -440,17 +589,45 @@
       const empty = el('li', 'empty-state');
       empty.appendChild(el('p', '', 'この範囲にはイベントが見つかりませんでした。'));
       const near = nearestOutside();
+      const emptyActions = el('div', 'empty-state-actions');
       if (near) {
-        const wider = clampRadius(Math.ceil(near + 1));
-        if (wider > state.radiusKm) {
-          const btn = el('button', 'btn btn-secondary btn-sm', '半径を' + wider + 'kmに広げる（最寄り ' + formatDistance(near) + '）');
+        const needed = Math.ceil(near.distance + 1);
+        if (needed <= MAX_RADIUS_KM && needed > state.radiusKm) {
+          const btn = el(
+            'button',
+            'btn btn-secondary btn-sm',
+            '半径を' + needed + 'kmに広げる（最寄り ' + formatDistance(near.distance) + '）'
+          );
           btn.type = 'button';
           btn.addEventListener('click', function () {
-            setRadius(wider, { fit: true });
+            setRadius(needed, { fit: true });
           });
-          empty.appendChild(btn);
+          emptyActions.appendChild(btn);
+        } else if (near.distance > MAX_RADIUS_KM) {
+          const areaLabel = near.event.area || near.event.title;
+          empty.appendChild(
+            el(
+              'p',
+              'empty-state-sub',
+              '最寄りの掲載イベントは ' + areaLabel + '（約 ' + formatDistance(near.distance) + ' 先・検索上限 ' + MAX_RADIUS_KM + 'km の外）です。'
+            )
+          );
+          const moveBtn = el('button', 'btn btn-secondary btn-sm', areaLabel + ' を中心にする');
+          moveBtn.type = 'button';
+          moveBtn.addEventListener('click', function () {
+            setCenter(near.event.lat, near.event.lng, areaLabel, { fit: true });
+          });
+          emptyActions.appendChild(moveBtn);
         }
       }
+      if (state.isSample) {
+        const portalLink = el('a', 'btn btn-primary btn-sm', '街コンジャパンで全国から探す ↗');
+        portalLink.href = 'https://machicon.jp/';
+        portalLink.target = '_blank';
+        portalLink.rel = 'noopener noreferrer';
+        emptyActions.appendChild(portalLink);
+      }
+      if (emptyActions.children.length > 0) empty.appendChild(emptyActions);
       dom.eventList.appendChild(empty);
     } else {
       const frag = document.createDocumentFragment();
@@ -469,24 +646,38 @@
   }
 
   function selectEvent(id, opts) {
-    state.selectedId = state.selectedId === id && !(opts && opts.keepOpen) ? null : id;
+    cancelPendingFit();
+    const prevId = state.selectedId;
+    const nextId = prevId === id && !(opts && opts.keepOpen) ? null : id;
+    state.selectedId = nextId;
+
+    let selectedCard = null;
     dom.eventList.querySelectorAll('.event-card').forEach(function (card) {
-      card.classList.toggle('is-selected', card.dataset.id === state.selectedId);
+      const isSelected = card.dataset.id === state.selectedId;
+      card.classList.toggle('is-selected', isSelected);
+      card.setAttribute('aria-expanded', String(isSelected));
+      if (isSelected) selectedCard = card;
     });
-    markersById.forEach(function (entry, evId) {
-      const selected = evId === state.selectedId;
-      entry.marker.setIcon(pinIcon(String(entry.index + 1), selected));
-      entry.marker.setZIndexOffset(selected ? 500 : 0);
-    });
-    if (!state.selectedId) return;
+
+    if (prevId && prevId !== nextId) {
+      updateMarkerSelected(markersById.get(prevId), false);
+    }
+    if (nextId) {
+      updateMarkerSelected(markersById.get(nextId), true);
+    }
+
+    if (!state.selectedId) {
+      if (map) map.closePopup();
+      return;
+    }
+
     const entry = markersById.get(state.selectedId);
     if (entry && opts && opts.panMap && map) {
-      map.panTo(entry.marker.getLatLng());
+      map.panTo(entry.marker.getLatLng(), { animate: false });
       entry.marker.openPopup();
     }
-    if (opts && opts.scrollList) {
-      const card = dom.eventList.querySelector('.event-card[data-id="' + CSS.escape(state.selectedId) + '"]');
-      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (opts && opts.scrollList && selectedCard) {
+      selectedCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }
 
@@ -504,6 +695,10 @@
     params.set('r', String(state.radiusKm));
     if (state.category !== 'all') params.set('cat', state.category);
     else params.delete('cat');
+    if (state.dateFilter !== 'all') params.set('d', state.dateFilter);
+    else params.delete('d');
+    if (state.sort !== 'distance') params.set('sort', state.sort);
+    else params.delete('sort');
     params.delete('previewAd');
     try {
       window.history.replaceState(null, '', window.location.pathname + '?' + params.toString());
@@ -513,6 +708,8 @@
   }
 
   function setCenter(lat, lng, label, opts) {
+    centerSeq += 1;
+    cancelPendingFit();
     state.center = { lat: lat, lng: lng, label: label };
     dom.centerLabel.textContent = label;
     syncMapCenter();
@@ -524,9 +721,14 @@
   function setRadius(r, opts) {
     state.radiusKm = clampRadius(r);
     syncMapCenter();
-    if (opts && opts.fit) fitToRadius();
-    savePrefs();
-    updateUrl();
+    if (opts && opts.fit) {
+      cancelPendingFit();
+      fitToRadius();
+    }
+    if (!(opts && opts.deferPersist)) {
+      savePrefs();
+      updateUrl();
+    }
     render();
   }
 
@@ -536,15 +738,18 @@
       if (!silent) showToast('このブラウザは位置情報に対応していません');
       return;
     }
-    dom.locateBtn.disabled = true;
+    const reqSeq = centerSeq;
+    if (!silent) dom.locateBtn.disabled = true;
     navigator.geolocation.getCurrentPosition(
       function (pos) {
-        dom.locateBtn.disabled = false;
+        if (!silent) dom.locateBtn.disabled = false;
+        // Do not overwrite a location the user manually selected while geolocation was in flight
+        if (silent && reqSeq !== centerSeq) return;
         setCenter(pos.coords.latitude, pos.coords.longitude, '現在地', { fit: true });
         if (!silent) showToast('現在地を中心にしました');
       },
       function (err) {
-        dom.locateBtn.disabled = false;
+        if (!silent) dom.locateBtn.disabled = false;
         if (silent) return;
         if (err && err.code === 1) {
           showToast('位置情報の利用が許可されていません。地名検索か地図タップで指定してください');
@@ -557,19 +762,35 @@
   }
 
   async function geocode(query) {
+    if (geocodeController) geocodeController.abort();
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    geocodeController = controller;
+    const timer = controller
+      ? window.setTimeout(function () {
+          controller.abort();
+        }, GEOCODE_TIMEOUT_MS)
+      : null;
     const url =
       GEOCODE_ENDPOINT +
       '?format=jsonv2&limit=1&countrycodes=jp&accept-language=ja&q=' +
       encodeURIComponent(query);
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const list = await res.json();
-    if (!Array.isArray(list) || list.length === 0) return null;
-    const hit = list[0];
-    const lat = Number(hit.lat);
-    const lng = Number(hit.lon);
-    if (!isValidLatLng(lat, lng)) return null;
-    return { lat: lat, lng: lng, label: hit.name || query };
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller ? controller.signal : undefined,
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const list = await res.json();
+      if (!Array.isArray(list) || list.length === 0) return null;
+      const hit = list[0];
+      const lat = Number(hit.lat);
+      const lng = Number(hit.lon);
+      if (!isValidLatLng(lat, lng)) return null;
+      return { lat: lat, lng: lng, label: hit.name || query };
+    } finally {
+      if (timer !== null) window.clearTimeout(timer);
+      if (geocodeController === controller) geocodeController = null;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -681,7 +902,7 @@
 
   function formatDateTime(ms) {
     const d = new Date(ms);
-    return d.getFullYear() + '/' + pad2(d.getMonth() + 1) + '/' + pad2(d.getDate()) + ' ' + formatTime(d);
+    return d.getFullYear() + '/' + pad2(d.getMonth() + 1) + '/' + pad2(d.getDate()) + ' ' + formatLocalTime(d);
   }
 
   function applyLicenseUi() {
@@ -846,27 +1067,113 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Visitor counter (footer) — same mechanism as Trivia Lab
+  // ---------------------------------------------------------------------------
+  let visitorCount = null;
+
+  function renderVisitorCount() {
+    if (!dom.footerVisitors || !dom.footerVisitorsCount) return;
+    if (visitorCount === null) {
+      dom.footerVisitors.hidden = true;
+      return;
+    }
+    let text;
+    try {
+      text = visitorCount.toLocaleString('ja-JP');
+    } catch (_) {
+      text = String(visitorCount);
+    }
+    dom.footerVisitorsCount.textContent = text;
+    dom.footerVisitors.hidden = false;
+  }
+
+  // Counts this browser once per day (later visits that day only read the total).
+  // If the counter can't be reached (offline, file://, blocked) it simply stays hidden.
+  function loadVisitorCount() {
+    if (!dom.footerVisitors || typeof window.fetch !== 'function') return;
+    if (!/^https?:$/.test(window.location.protocol)) return;
+    const now = new Date();
+    const today = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+    const lastDay = safeGet(VISITOR_DAY_KEY);
+    const alreadyCounted = lastDay === today;
+    const url = VISITOR_API + (alreadyCounted ? '/get/' : '/hit/') + VISITOR_COUNTER;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller
+      ? window.setTimeout(function () {
+          controller.abort();
+        }, 8000)
+      : 0;
+    window
+      .fetch(url, { cache: 'no-store', credentials: 'omit', signal: controller ? controller.signal : undefined })
+      .then(function (res) {
+        return res.ok ? res.json() : null;
+      })
+      .then(function (data) {
+        const raw = data ? (data.value !== undefined ? data.value : data.count) : undefined;
+        const n = Number(raw);
+        if (raw === undefined || raw === null || !Number.isFinite(n) || n < 0) return;
+        if (!alreadyCounted) safeSet(VISITOR_DAY_KEY, today);
+        visitorCount = Math.floor(n) + VISITOR_COUNT_OFFSET;
+        renderVisitorCount();
+      })
+      .catch(function () {})
+      .then(function () {
+        if (timer) window.clearTimeout(timer);
+      });
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (_) {
+        // fall through to execCommand fallback
+      }
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Events binding
   // ---------------------------------------------------------------------------
   function bindEvents() {
+    let geocodeReqId = 0;
     dom.placeForm.addEventListener('submit', async function (e) {
       e.preventDefault();
       const q = dom.placeInput.value.trim();
       if (!q) return;
+      const myReqId = ++geocodeReqId;
+      const startSeq = centerSeq;
       const btn = dom.placeForm.querySelector('button');
       btn.disabled = true;
       try {
         const hit = await geocode(q);
+        if (myReqId !== geocodeReqId) return;
         if (!hit) {
           showToast('「' + q + '」が見つかりませんでした');
-        } else {
+        } else if (startSeq === centerSeq) {
           dom.placeInput.blur();
           setCenter(hit.lat, hit.lng, hit.label, { fit: true });
         }
       } catch (_) {
+        if (myReqId !== geocodeReqId) return;
         showToast('地名検索に失敗しました。時間をおいて再度お試しください');
       } finally {
-        btn.disabled = false;
+        if (myReqId === geocodeReqId) btn.disabled = false;
       }
     });
 
@@ -878,11 +1185,18 @@
       locate({ silent: false });
     });
 
-    let radiusFitTimer = null;
     dom.radiusRange.addEventListener('input', function () {
-      setRadius(dom.radiusRange.value);
-      window.clearTimeout(radiusFitTimer);
-      radiusFitTimer = window.setTimeout(fitToRadius, 250);
+      setRadius(dom.radiusRange.value, { deferPersist: true });
+      cancelPendingFit();
+      radiusFitTimer = window.setTimeout(function () {
+        radiusFitTimer = null;
+        fitToRadius();
+      }, 250);
+    });
+
+    dom.radiusRange.addEventListener('change', function () {
+      savePrefs();
+      updateUrl();
     });
 
     dom.radiusPresets.addEventListener('click', function (e) {
@@ -900,12 +1214,14 @@
 
     dom.dateFilter.addEventListener('change', function () {
       state.dateFilter = dom.dateFilter.value;
+      updateUrl();
       render();
     });
 
     dom.sortSelect.addEventListener('change', function () {
       state.sort = dom.sortSelect.value;
       savePrefs();
+      updateUrl();
       render();
     });
 
@@ -926,17 +1242,17 @@
     dom.shareBtn.addEventListener('click', async function () {
       updateUrl();
       const url = window.location.href;
-      try {
-        if (navigator.share) {
+      if (navigator.share) {
+        try {
           await navigator.share({ title: '出会いレーダー', text: '半径' + state.radiusKm + 'kmの出会いイベント', url: url });
           return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          // Fall back to clipboard copy when Web Share is unavailable or rejected
         }
-        await navigator.clipboard.writeText(url);
-        showToast('この条件のURLをコピーしました');
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-        showToast('URLをコピーできませんでした');
       }
+      const copied = await copyText(url);
+      showToast(copied ? 'この条件のURLをコピーしました' : 'URLをコピーできませんでした');
     });
 
     // Dialogs
@@ -945,15 +1261,42 @@
         closeDialog();
       });
     });
+    let overlayPointerDown = null;
     Object.keys(dialogs).forEach(function (name) {
+      dialogs[name].addEventListener('mousedown', function (e) {
+        overlayPointerDown = e.target === dialogs[name] ? name : null;
+      });
       dialogs[name].addEventListener('click', function (e) {
-        if (e.target === dialogs[name]) closeDialog();
+        if (e.target === dialogs[name] && overlayPointerDown === name) closeDialog();
+        overlayPointerDown = null;
       });
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && activeDialogName) {
+      if (!activeDialogName) return;
+      if (e.key === 'Escape') {
         e.preventDefault();
         closeDialog();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const panel = dialogs[activeDialogName];
+        const focusables = Array.from(
+          panel.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')
+        ).filter(function (node) {
+          return node.offsetParent !== null;
+        });
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !panel.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !panel.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     });
 
@@ -995,6 +1338,9 @@
     if (fromUrl) state.center = { lat: lat, lng: lng, label: '共有された地点' };
     if (params.get('r')) state.radiusKm = clampRadius(params.get('r'));
     if (params.get('cat')) state.category = params.get('cat');
+    if (['all', 'week', 'month', 'weekend'].includes(params.get('d'))) state.dateFilter = params.get('d');
+    if (['distance', 'date', 'price'].includes(params.get('sort'))) state.sort = params.get('sort');
+    dom.dateFilter.value = state.dateFilter;
     dom.sortSelect.value = state.sort;
     dom.centerLabel.textContent = state.center.label;
     return fromUrl;
@@ -1014,6 +1360,7 @@
       licenseApi.onChange(applyLicenseUi);
     }
     applyLicenseUi();
+    loadVisitorCount();
 
     renderRadiusUi();
     const ok = await loadEvents();
