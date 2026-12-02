@@ -1,5 +1,7 @@
 # 出会いレーダー (matching)
 
+公開URL: https://matching.hisator-notebook.com/
+
 現在地や指定した地点から **半径◯km以内** の出会いイベント（街コン・婚活パーティー・趣味コンなど）を、地図と一覧で探せる Web アプリです。登録不要・無料。GitHub Pages で公開しています。
 
 ## 主な機能
@@ -61,7 +63,7 @@
 
 `main` に push すると `.github/workflows/deploy-pages.yml` が `dist/` を GitHub Pages にデプロイします（リポジトリの Settings → Pages → Source は「GitHub Actions」）。
 
-独自ドメイン（例: `matching.hisator-notebook.com`）で公開する場合は、DNS に `PG-Darksan.github.io` への CNAME レコードを追加し、`dist/CNAME` にドメイン名を書いてください。
+独自ドメインは `matching.hisator-notebook.com`（DNS: `PG-Darksan.github.io` への CNAME）。GitHub Actions でデプロイする場合、独自ドメインは `dist/CNAME` ではなく Settings → Pages → Custom domain の設定が使われます（`dist/CNAME` は控えとして同じ値を置いています）。
 
 ## ローカルで確認
 
