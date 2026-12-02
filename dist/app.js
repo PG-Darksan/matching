@@ -169,6 +169,17 @@
 
     markerLayer = L.layerGroup().addTo(map);
 
+    // Keep the map in sync with its box (mobile/desktop layout switch, URL bar collapse)
+    if (typeof ResizeObserver === 'function') {
+      let resizeTimer = null;
+      new ResizeObserver(function () {
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(function () {
+          map.invalidateSize({ pan: false });
+        }, 120);
+      }).observe(document.getElementById('map'));
+    }
+
     map.on('click', function (e) {
       setCenter(e.latlng.lat, e.latlng.lng, '地図で選んだ地点', { fit: true });
     });
@@ -186,7 +197,9 @@
 
   function fitToRadius() {
     if (!map || !radiusCircle) return;
-    map.fitBounds(radiusCircle.getBounds(), { padding: [16, 16] });
+    // No animation: programmatic moves land immediately (an interrupted zoom animation can
+    // leave the panes offset, e.g. when the tab is in the background)
+    map.fitBounds(radiusCircle.getBounds(), { padding: [16, 16], animate: false });
   }
 
   function syncMapCenter() {
