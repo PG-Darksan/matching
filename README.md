@@ -25,7 +25,7 @@
   - 直近30分に広告を表示していなければ、ページを開いて約5秒後に表示。以降は表示した時刻から30分ごと（複数タブでも重複しないよう共有スケジュールで管理）
   - 地名を入力中は表示を待ち、入力欄から離れたときに表示。タブが非表示の間は待ち、戻ったときに表示
 - **ヘッダー右端の「HisatorNotebook 広告」ボタン**からいつでも開ける（開いた時点を表示扱いにし、次の自動表示は30分後）
-- **広告非表示（HisatorNotebook の利用者 ID）**: フッターの「広告非表示」に HisatorNotebook の利用者 ID (UID) を入力すると、`GET https://api.hisator-notebook.com/adfree?uid=…` に問い合わせ、**Pro 以上（Pro / Max）** なら広告を非表示。12時間ごとに再確認、確認できない状態が14日続くと広告表示に戻る
+- **広告非表示（HisatorNotebook の利用者 ID）**: フッターの「広告非表示」に HisatorNotebook の利用者 ID (UID) を入力すると、`GET https://api.hisator-notebook.com/adfree?uid=…` に問い合わせ、**Pro 以上、または Free でもログイン済みのアカウント** なら広告を非表示。12時間ごとに再確認、確認できない状態が14日続くと広告表示に戻る
 - `?previewAd=1` で広告をプレビュー表示
 - 実装: `dist/license.js`（トリビアラボと同じモジュール。保存キーだけ `deai-radar.*` に変更）と `dist/app.js` の Dialogs セクション
 

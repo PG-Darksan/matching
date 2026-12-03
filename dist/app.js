@@ -960,11 +960,11 @@
     if (lic.isAdFree) {
       descText = 'HisatorNotebook ' + lic.plan.toUpperCase() + ' の利用者 ID で広告を非表示にしています。画面中央の広告とヘッダーの広告ボタンは表示されません。';
     } else if (lic.reason === 'lapsed') {
-      descText = '登録した利用者 ID が Pro 以上のプランではなくなったため、広告表示に戻りました。';
+      descText = '登録した利用者 ID をログイン済みのアカウントとして確認できなくなったため、広告表示に戻りました。';
     } else if (lic.reason === 'unverified') {
-      descText = 'しばらくプランを確認できていないため、広告表示に戻っています。インターネットに接続すると自動で再確認します。';
+      descText = 'しばらく利用者 ID を確認できていないため、広告表示に戻っています。インターネットに接続すると自動で再確認します。';
     } else {
-      descText = 'HisatorNotebook の Pro 以上（Pro / Max）をご利用中の方は、利用者 ID (UID) を入力すると広告が非表示になります。';
+      descText = 'HisatorNotebook に Google アカウントでログインしている方は、Free プランでも利用者 ID (UID) を入力すると広告が非表示になります。';
     }
     statusBox.appendChild(el('p', 'license-status-desc', descText));
 
@@ -1036,7 +1036,7 @@
     const errorText = {
       empty: '利用者 ID (UID) を入力してください。',
       format: '利用者 ID の形式が正しくありません。HisatorNotebook からコピーした ID をそのまま貼り付けてください。',
-      'not-pro': 'この利用者 ID は Pro 以上のプランではありません。HisatorNotebook でプランをご確認ください。',
+      'not-pro': 'この利用者 ID はログイン済みのアカウントではありません。HisatorNotebook の設定 →「Google アカウント」でログインしてから、そこに表示される利用者 ID を入力してください。',
       'rate-limit': '確認の回数が多すぎます。1分ほど待ってから再度お試しください。',
       storage: 'ブラウザの保存領域が利用できないため、登録できません。',
       network: '確認できませんでした。インターネット接続を確認して、しばらくしてから再度お試しください。',
