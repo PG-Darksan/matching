@@ -4,7 +4,7 @@
   // ---------------------------------------------------------------------------
   // Settings
   // ---------------------------------------------------------------------------
-  const EVENTS_URL = './data/events.json?v=20261203-1';
+  const EVENTS_URL = './data/events.json?v=20261203-2';
   const DEFAULT_CENTER = { lat: 35.6812, lng: 139.7671, label: '東京駅' };
   const DEFAULT_RADIUS_KM = 10;
   const MAX_RADIUS_KM = 100;
@@ -266,6 +266,12 @@
     radiusRange: document.getElementById('radius-range'),
     radiusOut: document.getElementById('radius-out'),
     radiusPresets: document.getElementById('radius-presets'),
+    ageFilterBox: document.querySelector('.age-filter-box'),
+    ageInput: document.getElementById('age-input'),
+    ageClearBtn: document.getElementById('age-clear-btn'),
+    sexToggle: document.getElementById('sex-toggle'),
+    ageUnknownOpt: document.getElementById('age-unknown-opt'),
+    ageIncludeUnknown: document.getElementById('age-include-unknown'),
     categoryChips: document.getElementById('category-chips'),
     dateFilter: document.getElementById('date-filter'),
     sortSelect: document.getElementById('sort-select'),
@@ -297,6 +303,9 @@
   const state = {
     center: Object.assign({}, DEFAULT_CENTER),
     radiusKm: DEFAULT_RADIUS_KM,
+    age: null,
+    sex: 'all',
+    includeUnknownAge: false,
     category: 'all',
     dateFilter: 'all',
     source: 'all',
@@ -641,12 +650,92 @@
       lng: lng,
       ageMin: Number.isFinite(raw.ageMin) ? raw.ageMin : null,
       ageMax: Number.isFinite(raw.ageMax) ? raw.ageMax : null,
+      ageMaleMin: Number.isFinite(raw.ageMaleMin) ? raw.ageMaleMin : null,
+      ageMaleMax: Number.isFinite(raw.ageMaleMax) ? raw.ageMaleMax : null,
+      ageFemaleMin: Number.isFinite(raw.ageFemaleMin) ? raw.ageFemaleMin : null,
+      ageFemaleMax: Number.isFinite(raw.ageFemaleMax) ? raw.ageFemaleMax : null,
       priceMale: Number.isFinite(raw.priceMale) ? raw.priceMale : null,
       priceFemale: Number.isFinite(raw.priceFemale) ? raw.priceFemale : null,
       capacity: Number.isFinite(raw.capacity) ? raw.capacity : null,
       description: String(raw.description || ''),
       url: /^https?:\/\//.test(raw.url || '') ? raw.url : '',
     };
+  }
+
+  function parseUserAge(raw) {
+    const s = String(raw == null ? '' : raw).trim();
+    if (!s) return null;
+    const half = s.replace(/[０-９]/g, function (ch) {
+      return String.fromCharCode(ch.charCodeAt(0) - 0xfee0);
+    });
+    if (!/^\d{1,3}$/.test(half)) return null;
+    const n = parseInt(half, 10);
+    if (!Number.isFinite(n) || n < 18 || n > 99) return null;
+    return n;
+  }
+
+  function hasAgeInfo(ev) {
+    return (
+      ev.ageMin != null ||
+      ev.ageMax != null ||
+      ev.ageMaleMin != null ||
+      ev.ageMaleMax != null ||
+      ev.ageFemaleMin != null ||
+      ev.ageFemaleMax != null
+    );
+  }
+
+  function inAgeRange(age, min, max) {
+    if (min == null && max == null) return state.includeUnknownAge;
+    if (min != null && age < min) return false;
+    if (max != null && age > max) return false;
+    return true;
+  }
+
+  function matchesAge(ev) {
+    if (state.age == null) return true;
+    if (!hasAgeInfo(ev)) return state.includeUnknownAge;
+    const hasMale = ev.ageMaleMin != null || ev.ageMaleMax != null;
+    const hasFemale = ev.ageFemaleMin != null || ev.ageFemaleMax != null;
+    if (state.sex === 'male') {
+      return hasMale
+        ? inAgeRange(state.age, ev.ageMaleMin, ev.ageMaleMax)
+        : inAgeRange(state.age, ev.ageMin, ev.ageMax);
+    }
+    if (state.sex === 'female') {
+      return hasFemale
+        ? inAgeRange(state.age, ev.ageFemaleMin, ev.ageFemaleMax)
+        : inAgeRange(state.age, ev.ageMin, ev.ageMax);
+    }
+    if (hasMale && hasFemale) {
+      return (
+        inAgeRange(state.age, ev.ageMaleMin, ev.ageMaleMax) ||
+        inAgeRange(state.age, ev.ageFemaleMin, ev.ageFemaleMax)
+      );
+    }
+    return inAgeRange(state.age, ev.ageMin, ev.ageMax);
+  }
+
+  function formatAgeRange(min, max) {
+    if (min != null && max != null) return min === max ? min + '歳' : min + '〜' + max + '歳';
+    if (min != null) return min + '歳以上';
+    if (max != null) return '〜' + max + '歳';
+    return '';
+  }
+
+  function countUnknownAgeInScope() {
+    const now = new Date();
+    let count = 0;
+    for (const ev of state.events) {
+      if (ev.end < now) continue;
+      if (state.category !== 'all' && ev.category !== state.category) continue;
+      if (state.source !== 'all' && ev.source !== state.source) continue;
+      if (!matchesDate(ev, now)) continue;
+      if (hasAgeInfo(ev)) continue;
+      if (distanceKm(state.center, ev) > state.radiusKm) continue;
+      count += 1;
+    }
+    return count;
   }
 
   async function loadEvents() {
@@ -691,6 +780,7 @@
       if (state.category !== 'all' && ev.category !== state.category) continue;
       if (!ignoreSource && state.source !== 'all' && ev.source !== state.source) continue;
       if (!matchesDate(ev, now)) continue;
+      if (!matchesAge(ev)) continue;
       const d = distanceKm(state.center, ev);
       if (d > state.radiusKm) continue;
       out.push({ event: ev, distance: d });
@@ -716,6 +806,7 @@
       if (state.category !== 'all' && ev.category !== state.category) continue;
       if (state.source !== 'all' && ev.source !== state.source) continue;
       if (!matchesDate(ev, now)) continue;
+      if (!matchesAge(ev)) continue;
       const d = distanceKm(state.center, ev);
       if (d > state.radiusKm && (!best || d < best.distance)) {
         best = { event: ev, distance: d };
@@ -849,6 +940,32 @@
     });
   }
 
+  function renderAgeUi(unknownCount) {
+    const active = state.age != null;
+    if (dom.ageFilterBox) dom.ageFilterBox.classList.toggle('is-active', active);
+    if (dom.ageClearBtn) {
+      const hasRaw = Boolean(dom.ageInput && dom.ageInput.value.trim() !== '');
+      dom.ageClearBtn.hidden = !active && !hasRaw;
+    }
+    if (dom.sexToggle) {
+      dom.sexToggle.querySelectorAll('[data-sex]').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.dataset.sex === state.sex));
+      });
+    }
+    if (dom.ageIncludeUnknown) dom.ageIncludeUnknown.checked = state.includeUnknownAge;
+    if (dom.ageUnknownOpt) {
+      dom.ageUnknownOpt.hidden = !active;
+      const labelSpan = dom.ageUnknownOpt.querySelector('span');
+      if (labelSpan) {
+        const n = typeof unknownCount === 'number' ? unknownCount : 0;
+        labelSpan.textContent =
+          n > 0
+            ? '年齢条件の記載がないイベントも含める（' + n + '件）'
+            : '年齢条件の記載がないイベントも含める';
+      }
+    }
+  }
+
   function buildCard(item, index) {
     const ev = item.event;
     const isSelected = ev.id === state.selectedId;
@@ -888,12 +1005,17 @@
     fact('日時', formatEventTime(ev.start) + '〜' + formatEventTime(ev.end));
     const placeText = [ev.area, ev.venue].filter(Boolean).join('｜');
     if (placeText) fact('場所', placeText);
-    if (ev.ageMin != null && ev.ageMax != null) {
-      fact('年齢', ev.ageMin + '〜' + ev.ageMax + '歳');
-    } else if (ev.ageMin != null) {
-      fact('年齢', ev.ageMin + '歳以上');
-    } else if (ev.ageMax != null) {
-      fact('年齢', '〜' + ev.ageMax + '歳');
+    const maleAgeText = formatAgeRange(ev.ageMaleMin, ev.ageMaleMax);
+    const femaleAgeText = formatAgeRange(ev.ageFemaleMin, ev.ageFemaleMax);
+    if (maleAgeText && femaleAgeText && maleAgeText !== femaleAgeText) {
+      fact('年齢', '男性 ' + maleAgeText + ' / 女性 ' + femaleAgeText);
+    } else if (maleAgeText && !femaleAgeText) {
+      fact('年齢', '男性 ' + maleAgeText);
+    } else if (femaleAgeText && !maleAgeText) {
+      fact('年齢', '女性 ' + femaleAgeText);
+    } else {
+      const overallAgeText = formatAgeRange(ev.ageMin, ev.ageMax);
+      if (overallAgeText) fact('年齢', overallAgeText);
     }
     if (ev.priceMale != null || ev.priceFemale != null) {
       const parts = [];
@@ -935,11 +1057,16 @@
 
   function render() {
     const results = computeResults();
+    const unknownAgeCount = state.age != null ? countUnknownAgeInScope() : 0;
     const shown = results.slice(0, state.visibleCount);
     dom.resultCount.textContent = '';
     dom.resultCount.appendChild(document.createTextNode('半径' + state.radiusKm + 'km以内に '));
     dom.resultCount.appendChild(el('strong', '', String(results.length)));
     dom.resultCount.appendChild(document.createTextNode(' 件'));
+    if (state.age != null) {
+      const sexLabel = state.sex === 'male' ? '・男性' : state.sex === 'female' ? '・女性' : '';
+      dom.resultCount.appendChild(el('span', 'results-age-badge', state.age + '歳' + sexLabel));
+    }
 
     if (state.selectedId && !shown.some((r) => r.event.id === state.selectedId)) {
       state.selectedId = null;
@@ -952,16 +1079,42 @@
       empty.appendChild(el('p', '', 'この条件ではイベントが見つかりませんでした。'));
       const near = nearestOutside();
       const emptyActions = el('div', 'empty-state-actions');
-      if (state.category !== 'all' || state.dateFilter !== 'all' || state.source !== 'all') {
+      if (state.age != null && !state.includeUnknownAge && unknownAgeCount > 0) {
+        const showUnknownBtn = el(
+          'button',
+          'btn btn-secondary btn-sm',
+          '年齢記載なしのイベント（' + unknownAgeCount + '件）も表示'
+        );
+        showUnknownBtn.type = 'button';
+        showUnknownBtn.addEventListener('click', function () {
+          state.includeUnknownAge = true;
+          state.visibleCount = PAGE_SIZE;
+          savePrefs();
+          updateUrl();
+          render();
+        });
+        emptyActions.appendChild(showUnknownBtn);
+      }
+      if (
+        state.category !== 'all' ||
+        state.dateFilter !== 'all' ||
+        state.source !== 'all' ||
+        state.age != null
+      ) {
         const resetBtn = el('button', 'btn btn-secondary btn-sm', '絞り込みをすべて解除');
         resetBtn.type = 'button';
         resetBtn.addEventListener('click', function () {
           state.category = 'all';
           state.dateFilter = 'all';
           state.source = 'all';
+          state.age = null;
+          state.sex = 'all';
+          state.includeUnknownAge = false;
           state.visibleCount = PAGE_SIZE;
           dom.dateFilter.value = 'all';
           if (dom.sourceFilter) dom.sourceFilter.value = 'all';
+          if (dom.ageInput) dom.ageInput.value = '';
+          savePrefs();
           updateUrl();
           render();
         });
@@ -1041,6 +1194,7 @@
     renderPortalHub();
     renderMarkers(shown);
     renderRadiusUi();
+    renderAgeUi(unknownAgeCount);
     if (dom.sourceFilter) dom.sourceFilter.value = state.source;
     dom.categoryChips.querySelectorAll('[data-cat]').forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.dataset.cat === state.category));
@@ -1087,7 +1241,16 @@
   // State changes
   // ---------------------------------------------------------------------------
   function savePrefs() {
-    safeSet(PREFS_KEY, JSON.stringify({ radiusKm: state.radiusKm, sort: state.sort }));
+    safeSet(
+      PREFS_KEY,
+      JSON.stringify({
+        radiusKm: state.radiusKm,
+        sort: state.sort,
+        age: state.age,
+        sex: state.sex,
+        includeUnknownAge: state.includeUnknownAge,
+      })
+    );
   }
 
   function updateUrl() {
@@ -1095,6 +1258,12 @@
     params.set('lat', state.center.lat.toFixed(5));
     params.set('lng', state.center.lng.toFixed(5));
     params.set('r', String(state.radiusKm));
+    if (state.age != null) params.set('age', String(state.age));
+    else params.delete('age');
+    if (state.sex !== 'all') params.set('sex', state.sex);
+    else params.delete('sex');
+    if (state.age != null && state.includeUnknownAge) params.set('ageUnknown', '1');
+    else params.delete('ageUnknown');
     if (state.category !== 'all') params.set('cat', state.category);
     else params.delete('cat');
     if (state.dateFilter !== 'all') params.set('d', state.dateFilter);
@@ -1714,6 +1883,75 @@
       if (btn) setRadius(btn.dataset.r, { fit: true });
     });
 
+    if (dom.ageInput) {
+      dom.ageInput.addEventListener('input', function () {
+        const parsed = parseUserAge(dom.ageInput.value);
+        if (parsed !== state.age) {
+          state.age = parsed;
+          state.visibleCount = PAGE_SIZE;
+          savePrefs();
+          updateUrl();
+          render();
+        } else {
+          renderAgeUi(state.age != null ? countUnknownAgeInScope() : 0);
+        }
+      });
+
+      dom.ageInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          dom.ageInput.blur();
+        }
+      });
+
+      dom.ageInput.addEventListener('blur', function () {
+        const raw = dom.ageInput.value.trim();
+        const badInput = Boolean(dom.ageInput.validity && dom.ageInput.validity.badInput);
+        if ((raw !== '' || badInput) && parseUserAge(raw) == null) {
+          showToast('年齢は18〜99歳の間で入力してください');
+        } else if (state.age != null) {
+          dom.ageInput.value = String(state.age);
+        }
+        window.setTimeout(showPendingAdIfAny, 300);
+      });
+    }
+
+    if (dom.ageClearBtn) {
+      dom.ageClearBtn.addEventListener('click', function () {
+        if (dom.ageInput) dom.ageInput.value = '';
+        state.age = null;
+        state.visibleCount = PAGE_SIZE;
+        savePrefs();
+        updateUrl();
+        render();
+        if (dom.ageInput) dom.ageInput.focus();
+      });
+    }
+
+    if (dom.sexToggle) {
+      dom.sexToggle.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-sex]');
+        if (!btn) return;
+        const nextSex = btn.dataset.sex;
+        if (!['all', 'male', 'female'].includes(nextSex) || nextSex === state.sex) return;
+        state.sex = nextSex;
+        state.visibleCount = PAGE_SIZE;
+        savePrefs();
+        updateUrl();
+        render();
+      });
+    }
+
+    if (dom.ageIncludeUnknown) {
+      dom.ageIncludeUnknown.addEventListener('change', function () {
+        state.includeUnknownAge = dom.ageIncludeUnknown.checked;
+        state.visibleCount = PAGE_SIZE;
+        savePrefs();
+        updateUrl();
+        render();
+      });
+    }
+
     dom.categoryChips.addEventListener('click', function (e) {
       const btn = e.target.closest('[data-cat]');
       if (!btn) return;
@@ -1771,9 +2009,11 @@
     dom.shareBtn.addEventListener('click', async function () {
       updateUrl();
       const url = window.location.href;
+      const sexLabel = state.sex === 'male' ? '・男性' : state.sex === 'female' ? '・女性' : '';
+      const ageText = state.age != null ? '（' + state.age + '歳' + sexLabel + '）' : '';
       if (navigator.share) {
         try {
-          await navigator.share({ title: '出会いレーダー', text: '半径' + state.radiusKm + 'kmの出会いイベント', url: url });
+          await navigator.share({ title: '出会いレーダー', text: '半径' + state.radiusKm + 'kmの出会いイベント' + ageText, url: url });
           return;
         } catch (err) {
           if (err && err.name === 'AbortError') return;
@@ -1863,6 +2103,9 @@
       if (prefs) {
         if (prefs.radiusKm) state.radiusKm = clampRadius(prefs.radiusKm);
         if (['distance', 'date', 'price'].includes(prefs.sort)) state.sort = prefs.sort;
+        if (prefs.age != null) state.age = parseUserAge(prefs.age);
+        if (['all', 'male', 'female'].includes(prefs.sex)) state.sex = prefs.sex;
+        if (typeof prefs.includeUnknownAge === 'boolean') state.includeUnknownAge = prefs.includeUnknownAge;
       }
     } catch (_) {
       // ignore broken prefs
@@ -1873,6 +2116,9 @@
     const fromUrl = isValidLatLng(lat, lng);
     if (fromUrl) state.center = { lat: lat, lng: lng, label: '共有された地点' };
     if (params.get('r')) state.radiusKm = clampRadius(params.get('r'));
+    if (params.has('age')) state.age = parseUserAge(params.get('age'));
+    if (['all', 'male', 'female'].includes(params.get('sex'))) state.sex = params.get('sex');
+    if (params.has('ageUnknown')) state.includeUnknownAge = params.get('ageUnknown') === '1';
     if (params.get('cat')) state.category = params.get('cat');
     if (['all', 'week', 'month', 'weekend'].includes(params.get('d'))) state.dateFilter = params.get('d');
     if (params.get('src')) state.source = params.get('src');
@@ -1880,6 +2126,8 @@
     dom.dateFilter.value = state.dateFilter;
     dom.sortSelect.value = state.sort;
     dom.centerLabel.textContent = state.center.label;
+    if (dom.ageInput) dom.ageInput.value = state.age != null ? String(state.age) : '';
+    if (dom.ageIncludeUnknown) dom.ageIncludeUnknown.checked = state.includeUnknownAge;
     return fromUrl;
   }
 
@@ -1900,6 +2148,7 @@
     loadVisitorCount();
 
     renderRadiusUi();
+    renderAgeUi(0);
     const ok = await loadEvents();
     if (ok) {
       renderCategoryChips();

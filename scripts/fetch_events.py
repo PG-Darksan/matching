@@ -637,32 +637,191 @@ def extract_prices_from_offers(offers: Any, order_male_first: bool = False) -> t
     return pm, pf
 
 
+def _parse_single_age_expr(text: str) -> tuple[int | None, int | None]:
+    if not text:
+        return None, None
+    # Explicit age range: "20〜35歳", "25～39才", "24歳〜38歳"
+    m = re.search(r"(\d{2})\s*(?:歳|才)?\s*[〜～\-−~]\s*(\d{2})\s*(?:歳|才)", text)
+    if m:
+        a, b = int(m.group(1)), int(m.group(2))
+        if 18 <= a <= b <= 80:
+            return a, b
+    # Open lower bound: "30歳以上"
+    m_min = re.search(r"(\d{2})\s*(?:歳|才)\s*以上", text)
+    if m_min:
+        a = int(m_min.group(1))
+        if 18 <= a <= 80:
+            return a, None
+    # Open upper bound: "35歳以下", "35歳まで", "〜35歳"
+    m_max = re.search(r"(?:[〜～~]\s*)?(\d{2})\s*(?:歳|才)\s*(?:以下|まで)", text)
+    if m_max:
+        b = int(m_max.group(1))
+        if 18 <= b <= 80:
+            return None, b
+    m_max2 = re.search(r"[〜～~]\s*(\d{2})\s*(?:歳|才)", text)
+    if m_max2:
+        b = int(m_max2.group(1))
+        if 18 <= b <= 80:
+            return None, b
+    m_lt = re.search(r"(\d{2})\s*(?:歳|才)\s*未満", text)
+    if m_lt:
+        b = int(m_lt.group(1)) - 1
+        if 18 <= b <= 80:
+            return None, b
+    return None, None
+
+
 def extract_ages(text: str) -> tuple[int | None, int | None]:
     if not text:
         return None, None
-    nums: list[int] = []
     # Explicit age ranges like "20〜35歳", "25～39才", "24歳〜38歳"
+    mins: list[int] = []
+    maxs: list[int] = []
     for m in re.finditer(r"(\d{2})\s*(?:歳|才)?\s*[〜～\-−~]\s*(\d{2})\s*(?:歳|才)", text):
         a, b = int(m.group(1)), int(m.group(2))
-        if 18 <= a <= b <= 75:
-            nums.extend([a, b])
-    if nums:
-        return min(nums), max(nums)
+        if 18 <= a <= b <= 80:
+            mins.append(a)
+            maxs.append(b)
+    if mins and maxs:
+        return min(mins), max(maxs)
+    # Single-sided bounds ("30歳以上", "35歳以下", "〜35歳", "35歳未満")
+    lo, hi = _parse_single_age_expr(text)
+    if lo is not None or hi is not None:
+        return lo, hi
     # "U35" / "Under35"
     m_u = re.search(r"(?:U|Under)\s*(\d{2})", text, re.I)
     if m_u:
-        hi = int(m_u.group(1))
-        if 22 <= hi <= 60:
-            return 20, hi
+        b = int(m_u.group(1))
+        if 22 <= b <= 65:
+            return 20, b
+    # Half-decade expressions like "20代後半〜30代前半", "20代前半"
+    half_mins: list[int] = []
+    half_maxs: list[int] = []
+    for m in re.finditer(r"(20|30|40|50|60)代(前半|半ば|後半)", text):
+        dec = int(m.group(1))
+        part = m.group(2)
+        if part == "前半":
+            half_mins.append(dec)
+            half_maxs.append(dec + 4)
+        elif part == "半ば":
+            half_mins.append(dec + 3)
+            half_maxs.append(dec + 7)
+        else:
+            half_mins.append(dec + 5)
+            half_maxs.append(dec + 9)
     # Combined decade ranges like "20・30代", "20･30代", "30/40代"
     decades: list[int] = []
     for m in re.finditer(r"(20|30|40|50|60)\s*[・･/／,、〜～~-]\s*(20|30|40|50|60)代", text):
         decades.extend([int(m.group(1)), int(m.group(2))])
-    # Decade ranges like "20代・30代", "20代30代", "30代限定", "40代50代"
-    decades.extend(int(x) for x in re.findall(r"(20|30|40|50|60)代", text))
-    if decades:
-        return min(decades), max(decades) + 9
+    decades.extend(int(x) for x in re.findall(r"(20|30|40|50|60)代(?!前半|半ば|後半)", text))
+    for dec in decades:
+        half_mins.append(dec)
+        half_maxs.append(dec + 9)
+    if half_mins and half_maxs:
+        return min(half_mins), max(half_maxs)
+    # Japanese age-group slang ("アラサー", "アラフォー", "アラフィフ", "アラ還")
+    slang_mins: list[int] = []
+    slang_maxs: list[int] = []
+    for kw, a, b in (
+        ("アラサー", 25, 34),
+        ("アラフォー", 35, 44),
+        ("アラフィフ", 45, 54),
+        ("アラ還", 55, 64),
+    ):
+        if kw in text:
+            slang_mins.append(a)
+            slang_maxs.append(b)
+    if slang_mins:
+        return min(slang_mins), max(slang_maxs)
+    # Birth era / decade hints (relative to current year)
+    cur_year = dt.datetime.now(JST).year
+    if "平成生まれ" in text:
+        return 20, max(25, cur_year - 1989)
+    m_born = re.search(r"(?:19)?(70|80|90)年代生まれ", text)
+    if m_born:
+        start_y = 1900 + int(m_born.group(1))
+        return max(20, cur_year - (start_y + 9)), cur_year - start_y
     return None, None
+
+
+def extract_gender_ages_from_text(text: str) -> tuple[int | None, int | None, int | None, int | None]:
+    """Extract separate (male_min, male_max, female_min, female_max) when explicitly labeled in text."""
+    if not text:
+        return None, None, None, None
+    m_min = m_max = f_min = f_max = None
+    m_male = re.search(r"男性[^\n女性]{0,18}?(\d{2}\s*(?:歳|才)?\s*[〜～\-−~]\s*\d{2}\s*(?:歳|才)|\d{2}\s*(?:歳|才)\s*(?:以上|以下|まで|未満)|[〜～~]\s*\d{2}\s*(?:歳|才))", text)
+    if m_male:
+        m_min, m_max = _parse_single_age_expr(m_male.group(1))
+    m_fem = re.search(r"女性[^\n男性]{0,18}?(\d{2}\s*(?:歳|才)?\s*[〜～\-−~]\s*\d{2}\s*(?:歳|才)|\d{2}\s*(?:歳|才)\s*(?:以上|以下|まで|未満)|[〜～~]\s*\d{2}\s*(?:歳|才))", text)
+    if m_fem:
+        f_min, f_max = _parse_single_age_expr(m_fem.group(1))
+    return m_min, m_max, f_min, f_max
+
+
+def _strip_scripts_and_svgs(html_body: str) -> str:
+    return re.sub(r"<(?:script|svg|style)[^>]*>.*?</(?:script|svg|style)>", "", html_body, flags=re.S | re.I)
+
+
+def extract_machicon_html_ages(html_body: str) -> dict[str, tuple[int | None, int | None, int | None, int | None]]:
+    """Map machicon event ID -> (male_min, male_max, female_min, female_max) from listing HTML."""
+    clean = _strip_scripts_and_svgs(html_body)
+    matches = list(re.finditer(r'href="/events/([A-Za-z0-9]+)/"', clean))
+    out: dict[str, tuple[int | None, int | None, int | None, int | None]] = {}
+    age_pat = re.compile(r"\d{2}\s*[〜～~-]\s*\d{2}\s*歳|\d{2}\s*歳(?:以上|以下|まで|未満)|[〜～~]\s*\d{2}\s*歳")
+    for i, m in enumerate(matches):
+        eid = m.group(1)
+        if eid in out:
+            continue
+        end = len(clean)
+        for m2 in matches[i + 1 :]:
+            if m2.group(1) != eid:
+                end = m2.start()
+                break
+        txt = strip_html(clean[m.start() : min(end, m.start() + 8000)])
+        exprs = age_pat.findall(txt)
+        if not exprs:
+            continue
+        m_min, m_max = _parse_single_age_expr(exprs[0])
+        f_min, f_max = _parse_single_age_expr(exprs[1]) if len(exprs) >= 2 else (m_min, m_max)
+        if any(x is not None for x in (m_min, m_max, f_min, f_max)):
+            out[eid] = (m_min, m_max, f_min, f_max)
+    return out
+
+
+def extract_omikale_html_ages(html_body: str) -> dict[str, tuple[int | None, int | None, int | None, int | None]]:
+    """Map omikale detail ID -> (male_min, male_max, female_min, female_max) from listing HTML."""
+    clean = _strip_scripts_and_svgs(html_body)
+    matches = list(re.finditer(r'href="https://party-calendar\.net/detail/(\d+)"', clean))
+    out: dict[str, tuple[int | None, int | None, int | None, int | None]] = {}
+    for i, m in enumerate(matches):
+        eid = m.group(1)
+        if eid in out:
+            continue
+        end = len(clean)
+        for m2 in matches[i + 1 :]:
+            if m2.group(1) != eid:
+                end = m2.start()
+                break
+        txt = strip_html(clean[m.start() : min(end, m.start() + 7000)])
+        m_min, m_max, f_min, f_max = extract_gender_ages_from_text(txt)
+        if any(x is not None for x in (m_min, m_max, f_min, f_max)):
+            out[eid] = (m_min, m_max, f_min, f_max)
+    return out
+
+
+def extract_fiore_html_ages(html_body: str) -> dict[str, tuple[int | None, int | None, int | None, int | None]]:
+    """Map fiore party_detail ID -> (male_min, male_max, female_min, female_max) from listing HTML."""
+    clean = _strip_scripts_and_svgs(html_body)
+    out: dict[str, tuple[int | None, int | None, int | None, int | None]] = {}
+    for m in re.finditer(r'href="/party_detail/([A-Za-z0-9]+)"', clean):
+        eid = m.group(1)
+        if eid in out:
+            continue
+        txt = strip_html(clean[max(0, m.start() - 1800) : m.start() + 200])
+        m_min, m_max, f_min, f_max = extract_gender_ages_from_text(txt)
+        if any(x is not None for x in (m_min, m_max, f_min, f_max)):
+            out[eid] = (m_min, m_max, f_min, f_max)
+    return out
 
 
 def classify_category(title: str, desc: str = "", default: str = "街コン") -> str:
@@ -790,6 +949,10 @@ def make_event(
     now: dt.datetime,
     age_min: int | None = None,
     age_max: int | None = None,
+    age_male_min: int | None = None,
+    age_male_max: int | None = None,
+    age_female_min: int | None = None,
+    age_female_max: int | None = None,
     price_male: int | None = None,
     price_female: int | None = None,
     capacity: int | None = None,
@@ -827,8 +990,23 @@ def make_event(
         return None
     area, lat, lng = loc
 
+    # Try extracting gender-specific ages from title first, then description if not supplied
+    if all(x is None for x in (age_male_min, age_male_max, age_female_min, age_female_max)):
+        age_male_min, age_male_max, age_female_min, age_female_max = extract_gender_ages_from_text(title)
+        if all(x is None for x in (age_male_min, age_male_max, age_female_min, age_female_max)):
+            age_male_min, age_male_max, age_female_min, age_female_max = extract_gender_ages_from_text(desc)
+
+    # Compute overall min/max from gender-specific bounds when available
     if age_min is None and age_max is None:
-        age_min, age_max = extract_ages(f"{title} {desc}")
+        mins = [x for x in (age_male_min, age_female_min) if x is not None]
+        maxs = [x for x in (age_male_max, age_female_max) if x is not None]
+        if mins or maxs:
+            age_min = min(mins) if mins else None
+            age_max = max(maxs) if maxs else None
+        else:
+            age_min, age_max = extract_ages(title)
+            if age_min is None and age_max is None:
+                age_min, age_max = extract_ages(desc)
 
     ev: dict[str, Any] = {
         "id": eid,
@@ -850,6 +1028,16 @@ def make_event(
         "description": desc,
         "url": url,
     }
+    # Store gender-specific age ranges whenever male and female bounds differ
+    has_male = age_male_min is not None or age_male_max is not None
+    has_female = age_female_min is not None or age_female_max is not None
+    if (has_male or has_female) and (age_male_min != age_female_min or age_male_max != age_female_max):
+        if has_male:
+            ev["ageMaleMin"] = age_male_min
+            ev["ageMaleMax"] = age_male_max
+        if has_female:
+            ev["ageFemaleMin"] = age_female_min
+            ev["ageFemaleMax"] = age_female_max
     return ev
 
 
@@ -868,6 +1056,7 @@ def fetch_machicon(now: dt.datetime) -> list[dict[str, Any]]:
         body = fetch_text(url)
         if not body:
             continue
+        html_ages = extract_machicon_html_ages(body)
         for item in parse_json_ld_events(body):
             ev_url = str(item.get("url") or "").strip()
             if not ev_url or ev_url in seen_urls:
@@ -887,6 +1076,7 @@ def fetch_machicon(now: dt.datetime) -> list[dict[str, Any]]:
             org_name = org.get("name") if isinstance(org, dict) else ""
             desc = f"主催：{org_name}" if org_name else str(item.get("description") or "")
             raw_id = re.sub(r"[^A-Za-z0-9_-]", "", ev_url.rstrip("/").split("/")[-1]) or stable_hash(ev_url)
+            m_min, m_max, f_min, f_max = html_ages.get(raw_id, (None, None, None, None))
             ev = make_event(
                 source="machicon",
                 raw_id=raw_id,
@@ -900,6 +1090,10 @@ def fetch_machicon(now: dt.datetime) -> list[dict[str, Any]]:
                 address=f"{region} {locality}",
                 url=ev_url,
                 now=now,
+                age_male_min=m_min,
+                age_male_max=m_max,
+                age_female_min=f_min,
+                age_female_max=f_max,
                 price_male=pm,
                 price_female=pf,
                 description=desc,
@@ -919,6 +1113,7 @@ def fetch_omikale(now: dt.datetime) -> list[dict[str, Any]]:
         body = fetch_text(url)
         if not body:
             continue
+        html_ages = extract_omikale_html_ages(body)
         for item in parse_json_ld_events(body):
             ev_url = str(item.get("url") or "").strip()
             if not ev_url or ev_url in seen_urls:
@@ -935,8 +1130,13 @@ def fetch_omikale(now: dt.datetime) -> list[dict[str, Any]]:
             pm, pf = extract_prices_from_offers(item.get("offers"), order_male_first=True)
             title = str(item.get("name") or "")
             raw_desc = str(item.get("description") or "")
-            age_min, age_max = extract_ages(f"{title} {raw_desc}")
             raw_id = re.sub(r"[^A-Za-z0-9_-]", "", ev_url.rstrip("/").split("/")[-1]) or stable_hash(ev_url)
+            m_min, m_max, f_min, f_max = html_ages.get(raw_id, (None, None, None, None))
+            if all(x is None for x in (m_min, m_max, f_min, f_max)):
+                m_min, m_max, f_min, f_max = extract_gender_ages_from_text(f"{title} {raw_desc}")
+            age_min = age_max = None
+            if all(x is None for x in (m_min, m_max, f_min, f_max)):
+                age_min, age_max = extract_ages(f"{title} {raw_desc}")
             ev = make_event(
                 source="omikale",
                 raw_id=raw_id,
@@ -952,6 +1152,10 @@ def fetch_omikale(now: dt.datetime) -> list[dict[str, Any]]:
                 now=now,
                 age_min=age_min,
                 age_max=age_max,
+                age_male_min=m_min,
+                age_male_max=m_max,
+                age_female_min=f_min,
+                age_female_max=f_max,
                 price_male=pm,
                 price_female=pf,
                 description=raw_desc,
@@ -972,6 +1176,7 @@ def fetch_fiore(now: dt.datetime) -> list[dict[str, Any]]:
         body = fetch_text(url)
         if not body:
             continue
+        html_ages = extract_fiore_html_ages(body)
         for item in parse_json_ld_events(body):
             ev_url = str(item.get("url") or "").strip()
             if not ev_url or ev_url in seen_urls:
@@ -990,6 +1195,7 @@ def fetch_fiore(now: dt.datetime) -> list[dict[str, Any]]:
             pm, pf = extract_prices_from_offers(item.get("offers"), order_male_first=True)
             title = str(item.get("name") or "")
             raw_id = re.sub(r"[^A-Za-z0-9_-]", "", ev_url.rstrip("/").split("/")[-1]) or stable_hash(ev_url)
+            m_min, m_max, f_min, f_max = html_ages.get(raw_id, (None, None, None, None))
             ev = make_event(
                 source="fiore",
                 raw_id=raw_id,
@@ -1003,6 +1209,10 @@ def fetch_fiore(now: dt.datetime) -> list[dict[str, Any]]:
                 address=f"{region} {locality} {street}",
                 url=ev_url,
                 now=now,
+                age_male_min=m_min,
+                age_male_max=m_max,
+                age_female_min=f_min,
+                age_female_max=f_max,
                 price_male=pm,
                 price_female=pf,
                 description=str(item.get("description") or ""),
@@ -1242,8 +1452,10 @@ def fetch_otocon(now: dt.datetime) -> list[dict[str, Any]]:
             if end <= start:
                 end = end + dt.timedelta(days=1)
 
-            ages_text = " ".join(strip_html(a) for a in re.findall(r'<span class="age">(.*?)</span>', inner, re.S))
-            age_min, age_max = extract_ages(ages_text)
+            m_mage = re.search(r'<div class="genbox m">.*?<span class="age">(.*?)</span>', inner, re.S)
+            m_fage = re.search(r'<div class="genbox f">.*?<span class="age">(.*?)</span>', inner, re.S)
+            m_min, m_max = extract_ages(strip_html(m_mage.group(1))) if m_mage else (None, None)
+            f_min, f_max = extract_ages(strip_html(m_fage.group(1))) if m_fage else (None, None)
             venue = strip_html(m_venue.group(1)) if m_venue else ""
             theme = strip_html(m_theme.group(1)) if m_theme else ""
             raw_id = path.split("/")[-1]
@@ -1261,8 +1473,10 @@ def fetch_otocon(now: dt.datetime) -> list[dict[str, Any]]:
                 address=f"{pref_hint} {city_hint} {venue}",
                 url=ev_url,
                 now=now,
-                age_min=age_min,
-                age_max=age_max,
+                age_male_min=m_min,
+                age_male_max=m_max,
+                age_female_min=f_min,
+                age_female_max=f_max,
                 description=theme or "OTOCON（おとコン）主催の少人数・会話重視の婚活パーティー。",
             )
             if ev:
@@ -1315,17 +1529,21 @@ def fetch_chaneclaire(now: dt.datetime) -> list[dict[str, Any]]:
             # Extract male / female ages and prices from list-venue-man / list-venue-woman
             plain = strip_html(art)
             pm = pf = None
+            m_min = m_max = f_min = f_max = None
             m_man = re.search(r"男性(.*?)女性", plain)
             m_wom = re.search(r"女性(.*)$", plain)
             if m_man:
-                p_match = re.search(r"[¥￥]\s*([0-9,]+)", m_man.group(1))
+                m_txt = m_man.group(1)
+                p_match = re.search(r"[¥￥]\s*([0-9,]+)", m_txt)
                 if p_match:
                     pm = parse_int_price(p_match.group(1))
+                m_min, m_max = extract_ages(m_txt)
             if m_wom:
-                p_match = re.search(r"[¥￥]\s*([0-9,]+)", m_wom.group(1))
+                f_txt = m_wom.group(1)
+                p_match = re.search(r"[¥￥]\s*([0-9,]+)", f_txt)
                 if p_match:
                     pf = parse_int_price(p_match.group(1))
-            age_min, age_max = extract_ages(plain)
+                f_min, f_max = extract_ages(f_txt)
 
             venue = f"{venue_raw}（{vtype}）" if vtype and vtype not in venue_raw else venue_raw
             ev = make_event(
@@ -1341,8 +1559,10 @@ def fetch_chaneclaire(now: dt.datetime) -> list[dict[str, Any]]:
                 address=venue_raw,
                 url=ev_url,
                 now=now,
-                age_min=age_min,
-                age_max=age_max,
+                age_male_min=m_min,
+                age_male_max=m_max,
+                age_female_min=f_min,
+                age_female_max=f_max,
                 price_male=pm,
                 price_female=pf,
                 description="シャンクレール主催の婚活パーティー・街コンイベント。",

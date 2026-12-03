@@ -16,7 +16,7 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
-  <link rel="stylesheet" href="./style.css?v=20261203-1">
+  <link rel="stylesheet" href="./style.css?v=20261203-2">
 </head>
 <body>
   <div class="page-shell">
@@ -79,6 +79,25 @@
           </div>
 
           <div class="filter-block">
+            <div class="age-filter-box">
+              <div class="age-filter-row">
+                <label class="age-filter-label" for="age-input">自分の年齢</label>
+                <div class="age-input-wrap">
+                  <input id="age-input" class="form-input age-input" type="number" inputmode="numeric" min="18" max="99" placeholder="例：28" aria-label="自分の年齢（歳）">
+                  <span class="age-unit" aria-hidden="true">歳</span>
+                  <button id="age-clear-btn" type="button" class="age-clear-btn" aria-label="年齢をクリア" hidden>×</button>
+                </div>
+                <div class="sex-toggle" id="sex-toggle" role="group" aria-label="性別（年齢条件の判定に使用）">
+                  <button type="button" class="sex-btn" data-sex="all" aria-pressed="true">指定なし</button>
+                  <button type="button" class="sex-btn" data-sex="male" aria-pressed="false">男性</button>
+                  <button type="button" class="sex-btn" data-sex="female" aria-pressed="false">女性</button>
+                </div>
+              </div>
+              <label class="age-unknown-opt" id="age-unknown-opt" hidden>
+                <input id="age-include-unknown" type="checkbox">
+                <span>年齢条件の記載がないイベントも含める</span>
+              </label>
+            </div>
             <div class="chip-row" id="category-chips" role="group" aria-label="カテゴリ"></div>
             <div class="select-row">
               <select id="date-filter" class="form-select" aria-label="開催日">
@@ -213,7 +232,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="./license.js?v=20261203-1"></script>
-  <script src="./app.js?v=20261203-1"></script>
+  <script src="./license.js?v=20261203-2"></script>
+  <script src="./app.js?v=20261203-2"></script>
 </body>
 </html>
