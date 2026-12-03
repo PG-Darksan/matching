@@ -4,10 +4,11 @@
   // ---------------------------------------------------------------------------
   // Settings
   // ---------------------------------------------------------------------------
-  const EVENTS_URL = './data/events.json?v=20261202-3';
+  const EVENTS_URL = './data/events.json?v=20261203-1';
   const DEFAULT_CENTER = { lat: 35.6812, lng: 139.7671, label: '東京駅' };
   const DEFAULT_RADIUS_KM = 10;
   const MAX_RADIUS_KM = 100;
+  const PAGE_SIZE = 60;
   const GEOCODE_ENDPOINT = 'https://nominatim.openstreetmap.org/search';
   const GEOCODE_TIMEOUT_MS = 10000;
   const PREFS_KEY = 'deai-radar.prefs.v1';
@@ -21,21 +22,70 @@
   const VISITOR_COUNT_OFFSET = 0;
   const VISITOR_DAY_KEY = 'deai-radar.visitor-day.v1';
 
-  const PORTAL_PREF_SLUGS = Object.freeze({
-    東京: 'tokyo',
-    神奈川: 'kanagawa',
-    埼玉: 'saitama',
-    千葉: 'chiba',
-    大阪: 'osaka',
-    京都: 'kyoto',
-    兵庫: 'hyogo',
-    愛知: 'aichi',
-    福岡: 'fukuoka',
-    北海道: 'hokkaido',
-    宮城: 'miyagi',
-    広島: 'hiroshima',
-    沖縄: 'okinawa',
-  });
+  // All 47 Japanese prefectures for nationwide portal deep-links & area detection
+  const PREFECTURES = Object.freeze([
+    { short: '北海道', full: '北海道', slug: 'hokkaido', lat: 43.0686, lng: 141.3508, city: 'Sapporo' },
+    { short: '青森', full: '青森県', slug: 'aomori', lat: 40.8244, lng: 140.7400, city: 'Aomori' },
+    { short: '岩手', full: '岩手県', slug: 'iwate', lat: 39.7020, lng: 141.1545, city: 'Morioka' },
+    { short: '宮城', full: '宮城県', slug: 'miyagi', lat: 38.2601, lng: 140.8824, city: 'Sendai' },
+    { short: '秋田', full: '秋田県', slug: 'akita', lat: 39.7186, lng: 140.1024, city: 'Akita' },
+    { short: '山形', full: '山形県', slug: 'yamagata', lat: 38.2486, lng: 140.3275, city: 'Yamagata' },
+    { short: '福島', full: '福島県', slug: 'fukushima', lat: 37.7542, lng: 140.4592, city: 'Fukushima' },
+    { short: '茨城', full: '茨城県', slug: 'ibaraki', lat: 36.3708, lng: 140.4760, city: 'Mito' },
+    { short: '栃木', full: '栃木県', slug: 'tochigi', lat: 36.5590, lng: 139.8984, city: 'Utsunomiya' },
+    { short: '群馬', full: '群馬県', slug: 'gunma', lat: 36.3229, lng: 139.0129, city: 'Takasaki' },
+    { short: '埼玉', full: '埼玉県', slug: 'saitama', lat: 35.9063, lng: 139.6240, city: 'Saitama' },
+    { short: '千葉', full: '千葉県', slug: 'chiba', lat: 35.6131, lng: 140.1134, city: 'Chiba' },
+    { short: '東京', full: '東京都', slug: 'tokyo', lat: 35.6812, lng: 139.7671, city: 'Tokyo' },
+    { short: '神奈川', full: '神奈川県', slug: 'kanagawa', lat: 35.4658, lng: 139.6223, city: 'Yokohama' },
+    { short: '新潟', full: '新潟県', slug: 'niigata', lat: 37.9122, lng: 139.0616, city: 'Niigata' },
+    { short: '富山', full: '富山県', slug: 'toyama', lat: 36.7016, lng: 137.2133, city: 'Toyama' },
+    { short: '石川', full: '石川県', slug: 'ishikawa', lat: 36.5781, lng: 136.6480, city: 'Kanazawa' },
+    { short: '福井', full: '福井県', slug: 'fukui', lat: 36.0619, lng: 136.2235, city: 'Fukui' },
+    { short: '山梨', full: '山梨県', slug: 'yamanashi', lat: 35.6672, lng: 138.5689, city: 'Kofu' },
+    { short: '長野', full: '長野県', slug: 'nagano', lat: 36.6431, lng: 138.1887, city: 'Nagano' },
+    { short: '岐阜', full: '岐阜県', slug: 'gifu', lat: 35.4095, lng: 136.7566, city: 'Gifu' },
+    { short: '静岡', full: '静岡県', slug: 'shizuoka', lat: 34.9717, lng: 138.3891, city: 'Shizuoka' },
+    { short: '愛知', full: '愛知県', slug: 'aichi', lat: 35.1709, lng: 136.8815, city: 'Nagoya' },
+    { short: '三重', full: '三重県', slug: 'mie', lat: 34.7341, lng: 136.5105, city: 'Tsu' },
+    { short: '滋賀', full: '滋賀県', slug: 'shiga', lat: 35.0226, lng: 135.9612, city: 'Otsu' },
+    { short: '京都', full: '京都府', slug: 'kyoto', lat: 35.0037, lng: 135.7595, city: 'Kyoto' },
+    { short: '大阪', full: '大阪府', slug: 'osaka', lat: 34.7025, lng: 135.4959, city: 'Osaka' },
+    { short: '兵庫', full: '兵庫県', slug: 'hyogo', lat: 34.6933, lng: 135.1955, city: 'Kobe' },
+    { short: '奈良', full: '奈良県', slug: 'nara', lat: 34.6808, lng: 135.8194, city: 'Nara' },
+    { short: '和歌山', full: '和歌山県', slug: 'wakayama', lat: 34.2323, lng: 135.1917, city: 'Wakayama' },
+    { short: '鳥取', full: '鳥取県', slug: 'tottori', lat: 35.4938, lng: 134.2260, city: 'Tottori' },
+    { short: '島根', full: '島根県', slug: 'shimane', lat: 35.4641, lng: 133.0637, city: 'Matsue' },
+    { short: '岡山', full: '岡山県', slug: 'okayama', lat: 34.6665, lng: 133.9185, city: 'Okayama' },
+    { short: '広島', full: '広島県', slug: 'hiroshima', lat: 34.3946, lng: 132.4573, city: 'Hiroshima' },
+    { short: '山口', full: '山口県', slug: 'yamaguchi', lat: 34.1731, lng: 131.4807, city: 'Yamaguchi' },
+    { short: '徳島', full: '徳島県', slug: 'tokushima', lat: 34.0746, lng: 134.5514, city: 'Tokushima' },
+    { short: '香川', full: '香川県', slug: 'kagawa', lat: 34.3507, lng: 134.0466, city: 'Takamatsu' },
+    { short: '愛媛', full: '愛媛県', slug: 'ehime', lat: 33.8400, lng: 132.7515, city: 'Matsuyama' },
+    { short: '高知', full: '高知県', slug: 'kochi', lat: 33.5670, lng: 133.5435, city: 'Kochi' },
+    { short: '福岡', full: '福岡県', slug: 'fukuoka', lat: 33.5902, lng: 130.4017, city: 'Fukuoka' },
+    { short: '佐賀', full: '佐賀県', slug: 'saga', lat: 33.2643, lng: 130.2974, city: 'Saga' },
+    { short: '長崎', full: '長崎県', slug: 'nagasaki', lat: 32.7525, lng: 129.8705, city: 'Nagasaki' },
+    { short: '熊本', full: '熊本県', slug: 'kumamoto', lat: 32.8025, lng: 130.7079, city: 'Kumamoto' },
+    { short: '大分', full: '大分県', slug: 'oita', lat: 33.2327, lng: 131.6067, city: 'Oita' },
+    { short: '宮崎', full: '宮崎県', slug: 'miyazaki', lat: 31.9158, lng: 131.4317, city: 'Miyazaki' },
+    { short: '鹿児島', full: '鹿児島県', slug: 'kagoshima', lat: 31.5838, lng: 130.5416, city: 'Kagoshima' },
+    { short: '沖縄', full: '沖縄県', slug: 'okinawa', lat: 26.2145, lng: 127.6792, city: 'Naha' },
+  ]);
+
+  const PREF_BY_SHORT = Object.fromEntries(PREFECTURES.map(function (p) { return [p.short, p]; }));
+
+  const FIORE_SLUGS = new Set([
+    'hokkaido', 'miyagi', 'tokyo', 'chiba', 'aichi', 'shiga', 'kyoto', 'osaka', 'hyogo', 'okayama', 'kagawa', 'fukuoka', 'oita',
+  ]);
+
+  const IBJ_SLUGS = new Set([
+    'tokyo', 'kanagawa', 'chiba', 'saitama', 'ibaraki', 'tochigi', 'gunma',
+    'osaka', 'kyoto', 'hyogo', 'shiga', 'nara', 'wakayama',
+    'aichi', 'shizuoka', 'gifu', 'mie', 'hokkaido', 'iwate', 'miyagi', 'akita', 'fukushima',
+    'niigata', 'yamanashi', 'nagano', 'toyama', 'ishikawa', 'shimane', 'okayama', 'hiroshima',
+    'kagawa', 'ehime', 'kochi', 'fukuoka', 'saga', 'kumamoto', 'oita', 'miyazaki', 'kagoshima', 'okinawa',
+  ]);
 
   const MACHICON_CATEGORY_PATHS = Object.freeze({
     街コン: '',
@@ -46,6 +96,165 @@
     料理: 'interests/learn/cooking/',
     謎解き: 'features/escape/',
   });
+
+  // 16 verified active Japanese dating/encounter event sources (9 live-aggregated + 7 external portals)
+  const EVENT_SOURCES = Object.freeze([
+    {
+      id: 'machicon',
+      name: '街コンジャパン',
+      desc: '全国の街コン・恋活・趣味コンを網羅する大手ポータル',
+      aggregated: true,
+      urlFor: function (pref, cat) {
+        const cp = MACHICON_CATEGORY_PATHS[cat] || '';
+        return pref ? 'https://machicon.jp/areas/' + pref.slug + '/' + cp : 'https://machicon.jp/';
+      },
+    },
+    {
+      id: 'omikale',
+      name: 'オミカレ',
+      desc: '全国47都道府県の婚活パーティー比較・口コミサイト',
+      aggregated: true,
+      urlFor: function (pref) {
+        return pref ? 'https://party-calendar.net/area/' + pref.slug : 'https://party-calendar.net/';
+      },
+    },
+    {
+      id: 'fiore',
+      name: 'フィオーレパーティー',
+      desc: '個室・ペアシート中心で1人参加も多い婚活パーティー',
+      aggregated: true,
+      urlFor: function (pref) {
+        return pref && FIORE_SLUGS.has(pref.slug)
+          ? 'https://www.fiore-party.com/pref/pref_' + pref.slug
+          : 'https://www.fiore-party.com/';
+      },
+    },
+    {
+      id: 'otocon',
+      name: 'OTOCON',
+      desc: '少人数・会話重視で落ち着いた雰囲気の婚活パーティー',
+      aggregated: true,
+      urlFor: function () {
+        return 'https://www.otocon.jp/search';
+      },
+    },
+    {
+      id: 'chaneclaire',
+      name: 'シャンクレール',
+      desc: '全国主要都市で毎日開催の個室・大型婚活パーティー',
+      aggregated: true,
+      urlFor: function () {
+        return 'https://www.2400.co.jp/schedule';
+      },
+    },
+    {
+      id: 'rooters',
+      name: 'Rooters',
+      desc: '普段着で参加しやすいカジュアル街コン・恋活パーティー',
+      aggregated: true,
+      urlFor: function () {
+        return 'https://www.team-rooters.com/schedule';
+      },
+    },
+    {
+      id: 'evenz',
+      name: 'e-venz',
+      desc: '恋活・婚活からアウトドア体験まで多彩な出会いイベント',
+      aggregated: true,
+      urlFor: function (_pref, cat) {
+        if (cat === '婚活パーティー') return 'https://e-venz.com/events/coupling/';
+        if (cat === 'アウトドア') return 'https://e-venz.com/events/outdoor/';
+        return 'https://e-venz.com/events/koikatsu/';
+      },
+    },
+    {
+      id: 'kokuchpro',
+      name: 'こくちーずプロ',
+      desc: '地域の街コン・カフェ会・少人数交流イベントが豊富',
+      aggregated: true,
+      urlFor: function (pref) {
+        return pref
+          ? 'https://www.kokuchpro.com/s/area-' + encodeURIComponent(pref.full) + '/g-8/gs-804/'
+          : 'https://www.kokuchpro.com/s/g-8/gs-804/';
+      },
+    },
+    {
+      id: 'tunagate',
+      name: 'つなげーと',
+      desc: '趣味コン・社会人サークル・恋活友活のコミュニティイベント',
+      aggregated: true,
+      urlFor: function (pref) {
+        return pref ? 'https://tunagate.com/search/' + pref.slug + '/2858' : 'https://tunagate.com/search/all/2858';
+      },
+    },
+    {
+      id: 'ibj',
+      name: 'IBJ Matching',
+      desc: '旧PARTY☆PARTY・東証プライムIBJ運営の個室婚活・街コン',
+      aggregated: false,
+      urlFor: function (pref) {
+        return pref && IBJ_SLUGS.has(pref.slug)
+          ? 'https://www.partyparty.jp/pref_' + pref.slug
+          : 'https://www.partyparty.jp/area_search';
+      },
+    },
+    {
+      id: 'tms',
+      name: 'TMSイベントポータル',
+      desc: '旧エクシオ・全国で開催の1対1会話重視の婚活パーティー',
+      aggregated: false,
+      urlFor: function () {
+        return 'https://www.exeo-japan.co.jp/';
+      },
+    },
+    {
+      id: 'whitekey',
+      name: 'ホワイトキー',
+      desc: 'AIマッチング搭載・全国主要都市の婚活パーティー',
+      aggregated: false,
+      urlFor: function () {
+        return 'https://whitekey.co.jp/';
+      },
+    },
+    {
+      id: 'partyplus',
+      name: 'シャンクレールプラス',
+      desc: 'アニメ・スポーツ・体験型の趣味コン専門サイト',
+      aggregated: false,
+      urlFor: function () {
+        return 'https://partyplus.jp/';
+      },
+    },
+    {
+      id: 'peatix',
+      name: 'Peatix',
+      desc: '交流会・趣味体験・コミュニティ系の出会いイベント',
+      aggregated: false,
+      urlFor: function () {
+        return 'https://feature.peatix.com/discover/dating-relationships/meeting-people';
+      },
+    },
+    {
+      id: 'jmty',
+      name: 'ジモティー',
+      desc: '地元開催のパーティー・街コン・友達作りイベント情報',
+      aggregated: false,
+      urlFor: function (pref) {
+        return pref ? 'https://jmty.jp/' + pref.slug + '/eve-par' : 'https://jmty.jp/all/eve-par';
+      },
+    },
+    {
+      id: 'meetup',
+      name: 'Meetup',
+      desc: '国際交流・英会話・スポーツなどの地域ミートアップ',
+      aggregated: false,
+      urlFor: function (pref) {
+        return 'https://www.meetup.com/find/?keywords=social&location=jp--' + encodeURIComponent(pref ? pref.city : 'Tokyo');
+      },
+    },
+  ]);
+
+  const SOURCE_BY_ID = Object.fromEntries(EVENT_SOURCES.map(function (s) { return [s.id, s]; }));
 
   const licenseApi = window.hisatorLicense || null;
 
@@ -60,18 +269,27 @@
     categoryChips: document.getElementById('category-chips'),
     dateFilter: document.getElementById('date-filter'),
     sortSelect: document.getElementById('sort-select'),
+    sourceFilter: document.getElementById('source-filter'),
     resultCount: document.getElementById('result-count'),
     shareBtn: document.getElementById('share-btn'),
+    sourcesBar: document.getElementById('sources-bar'),
+    sourcesMeta: document.getElementById('sources-meta'),
     eventList: document.getElementById('event-list'),
+    listMoreWrap: document.getElementById('list-more-wrap'),
+    listMoreBtn: document.getElementById('list-more-btn'),
+    portalHub: document.getElementById('portal-hub'),
     sampleNote: document.getElementById('sample-note'),
     footerVisitors: document.getElementById('footer-visitors'),
     footerVisitorsCount: document.getElementById('footer-visitors-count'),
     toast: document.getElementById('toast'),
+    dialogSources: document.getElementById('dialog-sources'),
+    sourcesBody: document.getElementById('sources-body'),
     dialogLicense: document.getElementById('dialog-license'),
     licenseBody: document.getElementById('license-body'),
     dialogAdPopup: document.getElementById('dialog-ad-popup'),
     headerAdBtns: document.querySelectorAll('[data-open-ad]'),
     licenseOpeners: document.querySelectorAll('[data-open-license]'),
+    sourcesOpeners: document.querySelectorAll('[data-open-sources]'),
     adPopupLicenseBtn: document.getElementById('ad-popup-license-btn'),
     adPopupDismissBtn: document.getElementById('ad-popup-dismiss-btn'),
   };
@@ -81,9 +299,13 @@
     radiusKm: DEFAULT_RADIUS_KM,
     category: 'all',
     dateFilter: 'all',
+    source: 'all',
     sort: 'distance',
     selectedId: null,
+    visibleCount: PAGE_SIZE,
     events: [],
+    sources: [],
+    updatedAt: null,
     isSample: false,
   };
 
@@ -160,6 +382,14 @@
     return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
 
+  function formatUpdatedDate(raw) {
+    if (!raw) return '';
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return '';
+    const p = toJstParts(d);
+    return p.month + '/' + p.day + '更新';
+  }
+
   function clampRadius(r) {
     const n = Math.round(Number(r));
     if (!Number.isFinite(n)) return DEFAULT_RADIUS_KM;
@@ -177,24 +407,38 @@
     }
   }
 
-  function getPrefSlug(area) {
+  function getPrefInfo(area) {
     const pref = String(area || '').split('・')[0];
-    return PORTAL_PREF_SLUGS[pref] || null;
+    return PREF_BY_SHORT[pref] || null;
+  }
+
+  function nearestPrefecture(center) {
+    let best = PREF_BY_SHORT['東京'];
+    let bestD = Infinity;
+    for (let i = 0; i < PREFECTURES.length; i += 1) {
+      const p = PREFECTURES[i];
+      const d = distanceKm(center, p);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best;
   }
 
   function getApplyLinks(ev) {
-    const slug = getPrefSlug(ev.area);
+    const pref = getPrefInfo(ev.area) || nearestPrefecture(state.center);
     if (!state.isSample) {
+      const srcName = ev.sourceName || (SOURCE_BY_ID[ev.source] ? SOURCE_BY_ID[ev.source].name : '');
       return {
         primaryUrl: ev.url || '',
-        primaryLabel: '詳細・申し込み ↗',
+        primaryLabel: srcName ? srcName + 'で詳細・申し込み ↗' : '詳細・申し込み ↗',
         subUrl: '',
         subLabel: '',
       };
     }
-    const catPath = MACHICON_CATEGORY_PATHS[ev.category] || '';
-    const primaryUrl = ev.url || (slug ? 'https://machicon.jp/areas/' + slug + '/' + catPath : 'https://machicon.jp/');
-    const subUrl = slug ? 'https://party-calendar.net/area/' + slug : 'https://party-calendar.net/';
+    const primaryUrl = ev.url || SOURCE_BY_ID.machicon.urlFor(pref, ev.category);
+    const subUrl = SOURCE_BY_ID.omikale.urlFor(pref, ev.category);
     return {
       primaryUrl: primaryUrl,
       primaryLabel: '街コンジャパンで申し込む ↗',
@@ -326,6 +570,14 @@
         zIndexOffset: ev.id === state.selectedId ? 500 : 0,
       });
       const popup = el('div');
+      const badges = el('div', 'popup-badges');
+      badges.appendChild(el('span', 'cat-tag', ev.category));
+      if (ev.sourceName) {
+        const srcBadge = el('span', 'source-tag', ev.sourceName);
+        if (ev.source) srcBadge.dataset.src = ev.source;
+        badges.appendChild(srcBadge);
+      }
+      popup.appendChild(badges);
       popup.appendChild(el('span', 'popup-title', ev.title));
       const place = [ev.area, ev.venue].filter(Boolean).join('｜');
       popup.appendChild(
@@ -373,8 +625,12 @@
     const start = new Date(raw.start);
     if (!isValidLatLng(lat, lng) || Number.isNaN(start.getTime()) || !raw.title) return null;
     const end = raw.end ? new Date(raw.end) : new Date(start.getTime() + 2 * 3600 * 1000);
+    const srcId = String(raw.source || '');
+    const srcName = String(raw.sourceName || (SOURCE_BY_ID[srcId] ? SOURCE_BY_ID[srcId].name : ''));
     return {
       id: String(raw.id || raw.title + raw.start),
+      source: srcId,
+      sourceName: srcName,
       title: String(raw.title),
       category: String(raw.category || 'その他'),
       start: start,
@@ -400,6 +656,8 @@
       const data = await res.json();
       const list = Array.isArray(data) ? data : data.events;
       state.isSample = Boolean(data && data.sample);
+      state.updatedAt = data && data.updated ? String(data.updated) : null;
+      state.sources = data && Array.isArray(data.sources) ? data.sources : [];
       state.events = (Array.isArray(list) ? list : []).map(normalizeEvent).filter(Boolean);
     } catch (_) {
       state.events = [];
@@ -424,12 +682,14 @@
     }
   }
 
-  function computeResults() {
+  function computeResults(opts) {
+    const ignoreSource = Boolean(opts && opts.ignoreSource);
     const now = new Date();
     const out = [];
     for (const ev of state.events) {
       if (ev.end < now) continue; // finished
       if (state.category !== 'all' && ev.category !== state.category) continue;
+      if (!ignoreSource && state.source !== 'all' && ev.source !== state.source) continue;
       if (!matchesDate(ev, now)) continue;
       const d = distanceKm(state.center, ev);
       if (d > state.radiusKm) continue;
@@ -454,6 +714,7 @@
     for (const ev of state.events) {
       if (ev.end < now) continue;
       if (state.category !== 'all' && ev.category !== state.category) continue;
+      if (state.source !== 'all' && ev.source !== state.source) continue;
       if (!matchesDate(ev, now)) continue;
       const d = distanceKm(state.center, ev);
       if (d > state.radiusKm && (!best || d < best.distance)) {
@@ -461,6 +722,16 @@
       }
     }
     return best;
+  }
+
+  function countUpcomingBySource() {
+    const now = new Date();
+    const counts = {};
+    for (const ev of state.events) {
+      if (ev.end < now || !ev.source) continue;
+      counts[ev.source] = (counts[ev.source] || 0) + 1;
+    }
+    return counts;
   }
 
   // ---------------------------------------------------------------------------
@@ -483,6 +754,91 @@
       btn.setAttribute('aria-pressed', String(state.category === cat));
       dom.categoryChips.appendChild(btn);
     });
+  }
+
+  function renderSourceFilter() {
+    if (!dom.sourceFilter) return;
+    const counts = countUpcomingBySource();
+    const activeIds = Object.keys(counts).sort(function (a, b) {
+      return counts[b] - counts[a];
+    });
+    if (state.source !== 'all' && !activeIds.includes(state.source)) {
+      state.source = 'all';
+    }
+    dom.sourceFilter.textContent = '';
+    const allOpt = el(
+      'option',
+      '',
+      activeIds.length > 0 ? 'すべての情報源（' + activeIds.length + 'サイト掲載）' : 'すべての情報源'
+    );
+    allOpt.value = 'all';
+    dom.sourceFilter.appendChild(allOpt);
+    activeIds.forEach(function (sid) {
+      const meta = SOURCE_BY_ID[sid];
+      const name = meta ? meta.name : sid;
+      const opt = el('option', '', name + '（全国 ' + counts[sid] + '件）');
+      opt.value = sid;
+      dom.sourceFilter.appendChild(opt);
+    });
+    dom.sourceFilter.value = state.source;
+    dom.sourceFilter.hidden = activeIds.length === 0;
+  }
+
+  function renderSourcesBar() {
+    if (!dom.sourcesBar || !dom.sourcesMeta) return;
+    const counts = countUpcomingBySource();
+    const activeCount = Object.keys(counts).length;
+    const totalUpcoming = Object.values(counts).reduce(function (a, b) { return a + b; }, 0);
+    const updatedText = formatUpdatedDate(state.updatedAt);
+    const parts = [];
+    if (activeCount > 0) {
+      parts.push(activeCount + 'サイトから全国' + totalUpcoming.toLocaleString('ja-JP') + '件掲載中');
+    } else {
+      parts.push('全' + EVENT_SOURCES.length + 'サイトの情報源に対応');
+    }
+    if (updatedText) parts.push(updatedText);
+    dom.sourcesMeta.textContent = parts.join('・');
+    dom.sourcesBar.hidden = false;
+  }
+
+  function renderPortalHub() {
+    if (!dom.portalHub) return;
+    const pref = nearestPrefecture(state.center);
+    const externalSources = EVENT_SOURCES.filter(function (s) {
+      return !s.aggregated;
+    });
+    dom.portalHub.textContent = '';
+
+    const head = el('div', 'portal-hub-head');
+    head.appendChild(el('h2', 'portal-hub-title', pref.full + '周辺を他の情報源でも探す'));
+    const allBtn = el('button', 'sources-bar-btn', '全' + EVENT_SOURCES.length + 'サイト一覧');
+    allBtn.type = 'button';
+    allBtn.addEventListener('click', function () {
+      openDialog('sources', allBtn);
+    });
+    head.appendChild(allBtn);
+    dom.portalHub.appendChild(head);
+
+    dom.portalHub.appendChild(
+      el(
+        'p',
+        'portal-hub-sub',
+        '地図掲載の9サイトに加え、大手婚活・趣味・地域サイトも' + pref.full + '周辺で直接チェックできます。'
+      )
+    );
+
+    const grid = el('div', 'portal-hub-grid');
+    externalSources.forEach(function (src) {
+      const a = el('a', 'portal-link-card');
+      a.href = src.urlFor(pref, state.category);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.appendChild(el('span', 'portal-link-name', src.name + ' ↗'));
+      a.appendChild(el('span', 'portal-link-desc', src.desc));
+      grid.appendChild(a);
+    });
+    dom.portalHub.appendChild(grid);
+    dom.portalHub.hidden = false;
   }
 
   function renderRadiusUi() {
@@ -514,6 +870,11 @@
     const top = el('div', 'event-meta-top');
     top.appendChild(el('span', 'distance-tag', (index + 1) + '. ' + formatDistance(item.distance)));
     top.appendChild(el('span', 'cat-tag', ev.category));
+    if (ev.sourceName) {
+      const srcTag = el('span', 'source-tag', ev.sourceName);
+      if (ev.source) srcTag.dataset.src = ev.source;
+      top.appendChild(srcTag);
+    }
     main.appendChild(top);
     main.appendChild(el('h2', 'event-title', ev.title));
 
@@ -574,12 +935,13 @@
 
   function render() {
     const results = computeResults();
+    const shown = results.slice(0, state.visibleCount);
     dom.resultCount.textContent = '';
     dom.resultCount.appendChild(document.createTextNode('半径' + state.radiusKm + 'km以内に '));
     dom.resultCount.appendChild(el('strong', '', String(results.length)));
     dom.resultCount.appendChild(document.createTextNode(' 件'));
 
-    if (state.selectedId && !results.some((r) => r.event.id === state.selectedId)) {
+    if (state.selectedId && !shown.some((r) => r.event.id === state.selectedId)) {
       state.selectedId = null;
       if (map) map.closePopup();
     }
@@ -587,9 +949,24 @@
     dom.eventList.textContent = '';
     if (results.length === 0) {
       const empty = el('li', 'empty-state');
-      empty.appendChild(el('p', '', 'この範囲にはイベントが見つかりませんでした。'));
+      empty.appendChild(el('p', '', 'この条件ではイベントが見つかりませんでした。'));
       const near = nearestOutside();
       const emptyActions = el('div', 'empty-state-actions');
+      if (state.category !== 'all' || state.dateFilter !== 'all' || state.source !== 'all') {
+        const resetBtn = el('button', 'btn btn-secondary btn-sm', '絞り込みをすべて解除');
+        resetBtn.type = 'button';
+        resetBtn.addEventListener('click', function () {
+          state.category = 'all';
+          state.dateFilter = 'all';
+          state.source = 'all';
+          state.visibleCount = PAGE_SIZE;
+          dom.dateFilter.value = 'all';
+          if (dom.sourceFilter) dom.sourceFilter.value = 'all';
+          updateUrl();
+          render();
+        });
+        emptyActions.appendChild(resetBtn);
+      }
       if (near) {
         const needed = Math.ceil(near.distance + 1);
         if (needed <= MAX_RADIUS_KM && needed > state.radiusKm) {
@@ -620,26 +997,51 @@
           emptyActions.appendChild(moveBtn);
         }
       }
-      if (state.isSample) {
-        const portalLink = el('a', 'btn btn-primary btn-sm', '街コンジャパンで全国から探す ↗');
-        portalLink.href = 'https://machicon.jp/';
-        portalLink.target = '_blank';
-        portalLink.rel = 'noopener noreferrer';
-        emptyActions.appendChild(portalLink);
-      }
+      const pref = nearestPrefecture(state.center);
+      const openAllBtn = el('button', 'btn btn-primary btn-sm', pref.full + 'の情報源（全' + EVENT_SOURCES.length + 'サイト）を見る');
+      openAllBtn.type = 'button';
+      openAllBtn.addEventListener('click', function () {
+        openDialog('sources', openAllBtn);
+      });
+      emptyActions.appendChild(openAllBtn);
       if (emptyActions.children.length > 0) empty.appendChild(emptyActions);
       dom.eventList.appendChild(empty);
+      if (dom.listMoreWrap) dom.listMoreWrap.hidden = true;
     } else {
       const frag = document.createDocumentFragment();
-      results.forEach(function (item, i) {
+      shown.forEach(function (item, i) {
         frag.appendChild(buildCard(item, i));
       });
       dom.eventList.appendChild(frag);
+      if (dom.listMoreWrap && dom.listMoreBtn) {
+        const remaining = results.length - shown.length;
+        if (remaining > 0) {
+          const nextBatch = Math.min(PAGE_SIZE, remaining);
+          dom.listMoreBtn.textContent = 'さらに' + nextBatch + '件を表示（残り ' + remaining + '件）';
+          dom.listMoreWrap.hidden = false;
+        } else {
+          dom.listMoreWrap.hidden = true;
+        }
+      }
     }
 
-    dom.sampleNote.hidden = !state.isSample;
-    renderMarkers(results);
+    if (dom.sampleNote) {
+      if (state.isSample) {
+        dom.sampleNote.textContent =
+          '※ 表示しているのはデモ用のサンプルイベントです（実在のイベントではありません）。申し込みリンクや情報源一覧から各エリアの実在イベントを検索・申し込みできます。';
+        dom.sampleNote.hidden = false;
+      } else {
+        dom.sampleNote.textContent =
+          '※ 街コンジャパン・オミカレ・フィオーレパーティー・OTOCON・シャンクレール・Rooters・e-venz・こくちーずプロ・つなげーとの公開情報をもとに毎日自動更新しています。最新の空席・料金・開催可否は各公式サイトでご確認ください。';
+        dom.sampleNote.hidden = false;
+      }
+    }
+
+    renderSourcesBar();
+    renderPortalHub();
+    renderMarkers(shown);
     renderRadiusUi();
+    if (dom.sourceFilter) dom.sourceFilter.value = state.source;
     dom.categoryChips.querySelectorAll('[data-cat]').forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.dataset.cat === state.category));
     });
@@ -697,6 +1099,8 @@
     else params.delete('cat');
     if (state.dateFilter !== 'all') params.set('d', state.dateFilter);
     else params.delete('d');
+    if (state.source !== 'all') params.set('src', state.source);
+    else params.delete('src');
     if (state.sort !== 'distance') params.set('sort', state.sort);
     else params.delete('sort');
     params.delete('previewAd');
@@ -711,6 +1115,7 @@
     centerSeq += 1;
     cancelPendingFit();
     state.center = { lat: lat, lng: lng, label: label };
+    state.visibleCount = PAGE_SIZE;
     dom.centerLabel.textContent = label;
     syncMapCenter();
     if (opts && opts.fit) fitToRadius();
@@ -720,6 +1125,7 @@
 
   function setRadius(r, opts) {
     state.radiusKm = clampRadius(r);
+    state.visibleCount = PAGE_SIZE;
     syncMapCenter();
     if (opts && opts.fit) {
       cancelPendingFit();
@@ -796,12 +1202,115 @@
   // ---------------------------------------------------------------------------
   // Dialogs (ad popup + ad-free settings) — same behaviour as Trivia Lab
   // ---------------------------------------------------------------------------
-  const dialogs = { license: dom.dialogLicense, ad: dom.dialogAdPopup };
+  const dialogs = { sources: dom.dialogSources, license: dom.dialogLicense, ad: dom.dialogAdPopup };
   let activeDialogName = null;
   let dialogOpener = null;
   let pendingAdPopup = false;
   let currentAdIsPreview = false;
   let licenseMessage = null;
+
+  function renderSourcesPanel() {
+    const body = dom.sourcesBody;
+    if (!body) return;
+    body.textContent = '';
+    const pref = nearestPrefecture(state.center);
+    const totalCounts = countUpcomingBySource();
+    const inRadiusCounts = {};
+    computeResults({ ignoreSource: true }).forEach(function (item) {
+      const sid = item.event.source;
+      if (sid) inRadiusCounts[sid] = (inRadiusCounts[sid] || 0) + 1;
+    });
+
+    const areaStrip = el('div', 'sources-modal-area');
+    areaStrip.appendChild(el('span', '', '対象エリア：' + pref.full + '周辺（地図の中心に合わせて自動切替）'));
+    const updated = formatUpdatedDate(state.updatedAt);
+    if (updated) areaStrip.appendChild(el('span', 'source-dir-count', updated));
+    body.appendChild(areaStrip);
+
+    // Section 1: 9 live-aggregated sources
+    const sec1 = el('section', 'sources-section');
+    const liveSources = EVENT_SOURCES.filter(function (s) { return s.aggregated; });
+    sec1.appendChild(el('h3', 'sources-section-title', '地図・一覧に掲載中の情報源（' + liveSources.length + 'サイト）'));
+    sec1.appendChild(
+      el(
+        'p',
+        'sources-section-desc',
+        '各サイトの公開イベント情報を毎日自動で収集・更新しています。情報源ごとの絞り込みや公式サイトへの直接移動ができます。'
+      )
+    );
+    const grid1 = el('div', 'sources-modal-grid');
+    liveSources.forEach(function (src) {
+      const card = el('div', 'source-dir-card');
+      const top = el('div', 'source-dir-top');
+      top.appendChild(el('span', 'source-dir-name', src.name));
+      const nHere = inRadiusCounts[src.id] || 0;
+      const nAll = totalCounts[src.id] || 0;
+      const countText = nHere > 0 ? '範囲内 ' + nHere + '件 / 全国 ' + nAll + '件' : '全国 ' + nAll + '件';
+      top.appendChild(el('span', 'source-dir-count', countText));
+      card.appendChild(top);
+      card.appendChild(el('p', 'source-dir-desc', src.desc));
+
+      const acts = el('div', 'source-dir-actions');
+      if (nAll > 0) {
+        const isCurrent = state.source === src.id;
+        const filterBtn = el(
+          'button',
+          'btn ' + (isCurrent ? 'btn-primary' : 'btn-secondary') + ' btn-sm',
+          isCurrent ? '絞り込み解除' : 'この情報源で絞る'
+        );
+        filterBtn.type = 'button';
+        filterBtn.addEventListener('click', function () {
+          state.source = isCurrent ? 'all' : src.id;
+          state.visibleCount = PAGE_SIZE;
+          if (dom.sourceFilter) dom.sourceFilter.value = state.source;
+          updateUrl();
+          render();
+          closeDialog();
+          showToast(isCurrent ? '情報源の絞り込みを解除しました' : src.name + ' のイベントで絞り込みました');
+        });
+        acts.appendChild(filterBtn);
+      }
+      const siteLink = el('a', 'btn btn-secondary btn-sm', '公式で探す ↗');
+      siteLink.href = src.urlFor(pref, state.category);
+      siteLink.target = '_blank';
+      siteLink.rel = 'noopener noreferrer';
+      acts.appendChild(siteLink);
+      card.appendChild(acts);
+      grid1.appendChild(card);
+    });
+    sec1.appendChild(grid1);
+    body.appendChild(sec1);
+
+    // Section 2: 7 external portal sources
+    const sec2 = el('section', 'sources-section');
+    const extSources = EVENT_SOURCES.filter(function (s) { return !s.aggregated; });
+    sec2.appendChild(el('h3', 'sources-section-title', 'さらに探せる外部サイト（' + extSources.length + 'サイト）'));
+    sec2.appendChild(
+      el(
+        'p',
+        'sources-section-desc',
+        pref.full + '周辺の大手婚活パーティー・趣味コン・地域イベントサイトへ直接移動して探せます。'
+      )
+    );
+    const grid2 = el('div', 'sources-modal-grid');
+    extSources.forEach(function (src) {
+      const card = el('div', 'source-dir-card');
+      const top = el('div', 'source-dir-top');
+      top.appendChild(el('span', 'source-dir-name', src.name));
+      card.appendChild(top);
+      card.appendChild(el('p', 'source-dir-desc', src.desc));
+      const acts = el('div', 'source-dir-actions');
+      const siteLink = el('a', 'btn btn-primary btn-sm', pref.short + '周辺で探す ↗');
+      siteLink.href = src.urlFor(pref, state.category);
+      siteLink.target = '_blank';
+      siteLink.rel = 'noopener noreferrer';
+      acts.appendChild(siteLink);
+      card.appendChild(acts);
+      grid2.appendChild(card);
+    });
+    sec2.appendChild(grid2);
+    body.appendChild(sec2);
+  }
 
   function getLicenseStatus() {
     if (licenseApi) return licenseApi.getStatus();
@@ -822,6 +1331,7 @@
     activeDialogName = name;
     dialogOpener = opener || document.activeElement;
     if (name === 'license') renderLicensePanel();
+    if (name === 'sources') renderSourcesPanel();
     node.hidden = false;
     document.body.style.overflow = 'hidden';
     focusFirst(node);
@@ -1208,22 +1718,41 @@
       const btn = e.target.closest('[data-cat]');
       if (!btn) return;
       state.category = btn.dataset.cat;
+      state.visibleCount = PAGE_SIZE;
       updateUrl();
       render();
     });
 
     dom.dateFilter.addEventListener('change', function () {
       state.dateFilter = dom.dateFilter.value;
+      state.visibleCount = PAGE_SIZE;
       updateUrl();
       render();
     });
 
     dom.sortSelect.addEventListener('change', function () {
       state.sort = dom.sortSelect.value;
+      state.visibleCount = PAGE_SIZE;
       savePrefs();
       updateUrl();
       render();
     });
+
+    if (dom.sourceFilter) {
+      dom.sourceFilter.addEventListener('change', function () {
+        state.source = dom.sourceFilter.value;
+        state.visibleCount = PAGE_SIZE;
+        updateUrl();
+        render();
+      });
+    }
+
+    if (dom.listMoreBtn) {
+      dom.listMoreBtn.addEventListener('click', function () {
+        state.visibleCount += PAGE_SIZE;
+        render();
+      });
+    }
 
     dom.eventList.addEventListener('click', function (e) {
       if (e.target.closest('a, button')) return;
@@ -1263,6 +1792,7 @@
     });
     let overlayPointerDown = null;
     Object.keys(dialogs).forEach(function (name) {
+      if (!dialogs[name]) return;
       dialogs[name].addEventListener('mousedown', function (e) {
         overlayPointerDown = e.target === dialogs[name] ? name : null;
       });
@@ -1298,6 +1828,12 @@
           first.focus();
         }
       }
+    });
+
+    dom.sourcesOpeners.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openDialog('sources', btn);
+      });
     });
 
     dom.licenseOpeners.forEach(function (btn) {
@@ -1339,6 +1875,7 @@
     if (params.get('r')) state.radiusKm = clampRadius(params.get('r'));
     if (params.get('cat')) state.category = params.get('cat');
     if (['all', 'week', 'month', 'weekend'].includes(params.get('d'))) state.dateFilter = params.get('d');
+    if (params.get('src')) state.source = params.get('src');
     if (['distance', 'date', 'price'].includes(params.get('sort'))) state.sort = params.get('sort');
     dom.dateFilter.value = state.dateFilter;
     dom.sortSelect.value = state.sort;
@@ -1366,7 +1903,11 @@
     const ok = await loadEvents();
     if (ok) {
       renderCategoryChips();
+      renderSourceFilter();
       render();
+    } else {
+      renderSourcesBar();
+      renderPortalHub();
     }
 
     // Use the current location automatically only when the browser already allows it

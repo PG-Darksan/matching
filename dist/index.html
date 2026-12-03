@@ -4,19 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>出会いレーダー — 近くの出会いイベントを半径で探す</title>
-  <meta name="description" content="現在地や指定した地点から半径◯km以内の街コン・婚活パーティー・趣味コンを、地図と一覧で探せます。登録不要・無料。">
+  <meta name="description" content="現在地や指定した地点から半径◯km以内の街コン・婚活パーティー・趣味コンを、複数の情報源からまとめて地図と一覧で探せます。登録不要・無料。">
   <meta name="theme-color" content="#FF7A93">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="出会いレーダー">
   <meta property="og:title" content="出会いレーダー — 近くの出会いイベントを半径で探す">
-  <meta property="og:description" content="現在地や指定した地点から半径◯km以内の街コン・婚活パーティー・趣味コンを、地図と一覧で探せます。">
+  <meta property="og:description" content="現在地や指定した地点から半径◯km以内の街コン・婚活パーティー・趣味コンを、複数の情報源からまとめて地図と一覧で探せます。">
   <meta property="og:url" content="https://matching.hisator-notebook.com/">
   <meta property="og:locale" content="ja_JP">
   <link rel="canonical" href="https://matching.hisator-notebook.com/">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
-  <link rel="stylesheet" href="./style.css?v=20261202-3">
+  <link rel="stylesheet" href="./style.css?v=20261203-1">
 </head>
 <body>
   <div class="page-shell">
@@ -93,6 +93,9 @@
                 <option value="price">女性料金が安い順</option>
               </select>
             </div>
+            <select id="source-filter" class="form-select" aria-label="情報源">
+              <option value="all">すべての情報源</option>
+            </select>
           </div>
         </div>
 
@@ -100,8 +103,16 @@
           <h1 class="results-title" id="result-count">イベントを読み込み中…</h1>
           <button id="share-btn" type="button" class="btn btn-secondary btn-sm">条件を共有</button>
         </div>
+        <div class="sources-bar" id="sources-bar" hidden>
+          <span class="sources-bar-meta" id="sources-meta"></span>
+          <button type="button" class="sources-bar-btn" data-open-sources>全16サイトで探す</button>
+        </div>
         <ol id="event-list" class="event-list" aria-live="polite"></ol>
-        <p class="sample-note" id="sample-note" hidden>※ 表示しているのはデモ用のサンプルイベントです（実在のイベントではありません）。申し込みリンクから、街コンジャパン・オミカレで各エリアの実在イベントを検索・申し込みできます。</p>
+        <div id="list-more-wrap" class="list-more-wrap" hidden>
+          <button type="button" id="list-more-btn" class="btn btn-secondary btn-sm"></button>
+        </div>
+        <section id="portal-hub" class="card portal-hub" aria-label="このエリアの情報源でさらに探す" hidden></section>
+        <p class="sample-note" id="sample-note" hidden></p>
       </section>
 
       <section class="map-col" aria-label="地図">
@@ -119,6 +130,7 @@
           </span>
         </div>
         <div class="footer-links">
+          <button type="button" class="footer-link-btn" data-open-sources>情報源一覧</button>
           <button type="button" class="footer-link-btn" id="footer-license-btn" data-open-license>広告非表示</button>
           <a class="footer-link-btn" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">地図データ © OpenStreetMap</a>
         </div>
@@ -127,6 +139,21 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Dialog: 情報源一覧（全16サイト） -->
+  <div class="modal-overlay" id="dialog-sources" role="dialog" aria-modal="true" aria-labelledby="dialog-sources-title" hidden>
+    <div class="modal-panel modal-panel-wide">
+      <div class="modal-header">
+        <h2 class="modal-title" id="dialog-sources-title" tabindex="-1">出会いイベントの情報源</h2>
+        <button type="button" class="modal-close" data-dialog-close aria-label="閉じる">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M5 5l10 10M15 5 5 15"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="sources-body"></div>
+    </div>
+  </div>
 
   <!-- Dialog: 広告非表示（HisatorNotebook の利用者 ID） -->
   <div class="modal-overlay" id="dialog-license" role="dialog" aria-modal="true" aria-labelledby="dialog-license-title" hidden>
@@ -186,7 +213,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  <script src="./license.js?v=20261202-3"></script>
-  <script src="./app.js?v=20261202-3"></script>
+  <script src="./license.js?v=20261203-1"></script>
+  <script src="./app.js?v=20261203-1"></script>
 </body>
 </html>
