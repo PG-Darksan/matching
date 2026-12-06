@@ -510,6 +510,17 @@ def clean_desc(text: str, limit: int = 160) -> str:
     return t
 
 
+# 公開する説明文の上限 (各サイトの紹介文を転載しない。 主催者名など事実の短い文だけを出す)
+PUBLIC_DESC_LIMIT = 60
+
+
+def public_desc(text: str) -> str:
+    t = re.sub(r"\s+", " ", html.unescape(text or "")).strip()
+    if len(t) > PUBLIC_DESC_LIMIT:
+        t = t[: PUBLIC_DESC_LIMIT - 1].rstrip() + "…"
+    return t
+
+
 def parse_json_ld_events(html_body: str) -> list[dict[str, Any]]:
     blocks = re.findall(
         r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
@@ -960,7 +971,10 @@ def make_event(
     raw_lat: float | None = None,
     raw_lng: float | None = None,
     attendance_mode: str = "",
+    shown_description: str | None = None,
 ) -> dict[str, Any] | None:
+    # description は年齢・カテゴリの判定にだけ使う。 画面に出す文は shown_description
+    # (省くと description の短い抜粋)。 元サイトの紹介文を出さない時は "" を渡す
     title = clean_title(title)
     venue = strip_html(venue)
     if len(venue) > 70:
@@ -1025,7 +1039,7 @@ def make_event(
         "priceMale": price_male,
         "priceFemale": price_female,
         "capacity": capacity,
-        "description": desc,
+        "description": public_desc(desc if shown_description is None else shown_description),
         "url": url,
     }
     # Store gender-specific age ranges whenever male and female bounds differ
@@ -1097,6 +1111,7 @@ def fetch_machicon(now: dt.datetime) -> list[dict[str, Any]]:
                 price_male=pm,
                 price_female=pf,
                 description=desc,
+                shown_description=f"主催：{org_name}" if org_name else "",
                 attendance_mode=str(item.get("eventAttendanceMode") or ""),
             )
             if ev:
@@ -1159,6 +1174,7 @@ def fetch_omikale(now: dt.datetime) -> list[dict[str, Any]]:
                 price_male=pm,
                 price_female=pf,
                 description=raw_desc,
+                shown_description="",
                 attendance_mode=str(item.get("eventAttendanceMode") or ""),
             )
             if ev:
@@ -1216,6 +1232,7 @@ def fetch_fiore(now: dt.datetime) -> list[dict[str, Any]]:
                 price_male=pm,
                 price_female=pf,
                 description=str(item.get("description") or ""),
+                shown_description="",
                 attendance_mode=str(item.get("eventAttendanceMode") or ""),
             )
             if ev:
@@ -1285,6 +1302,7 @@ def fetch_kokuchpro(now: dt.datetime) -> list[dict[str, Any]]:
                 price_male=pm,
                 price_female=pf,
                 description=desc,
+                shown_description="",
                 raw_lat=raw_lat,
                 raw_lng=raw_lng,
                 attendance_mode=str(item.get("eventAttendanceMode") or ""),
@@ -1341,6 +1359,7 @@ def fetch_rooters(now: dt.datetime) -> list[dict[str, Any]]:
                 price_male=pm,
                 price_female=pf,
                 description=desc,
+                shown_description="",
                 attendance_mode=str(item.get("eventAttendanceMode") or ""),
             )
             if ev:
@@ -1401,6 +1420,7 @@ def fetch_evenz(now: dt.datetime) -> list[dict[str, Any]]:
                 price_male=pm,
                 price_female=pf,
                 description=desc,
+                shown_description="",
                 attendance_mode=str(item.get("eventAttendanceMode") or ""),
             )
             if ev:
