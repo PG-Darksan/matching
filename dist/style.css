@@ -113,10 +113,22 @@ button {
 }
 
 .brand-name {
+  margin: 0;
   font-size: 1.08rem;
   font-weight: 900;
   letter-spacing: 0.01em;
   white-space: nowrap;
+}
+
+.brand-sub {
+  margin-left: 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 640px) {
+  .brand-sub { display: none; }
 }
 
 /* Header ad button (opens the center-screen HisatorNotebook ad) */

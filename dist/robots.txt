@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://matching.hisator-notebook.com/sitemap.xml
