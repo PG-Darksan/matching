@@ -480,7 +480,7 @@
 
   function initMap() {
     if (typeof window.L === 'undefined') {
-      document.getElementById('map').textContent = '地図を読み込めませんでした。通信環境を確認して再読み込みしてください。';
+      document.getElementById('map').textContent = '地図を読み込めなかった。通信環境を確認して再読み込み';
       return;
     }
     map = L.map('map', { zoomControl: true, attributionControl: true }).setView(
@@ -746,7 +746,7 @@
       state.events = (Array.isArray(list) ? list : []).map(normalizeEvent).filter(Boolean);
     } catch (_) {
       state.events = [];
-      dom.resultCount.textContent = 'イベントを読み込めませんでした';
+      dom.resultCount.textContent = 'イベントを読み込めなかった';
       return false;
     }
     return true;
@@ -910,7 +910,7 @@
       el(
         'p',
         'portal-hub-sub',
-        '地図掲載の9サイトに加え、大手婚活・趣味・地域サイトも' + pref.full + '周辺で直接チェックできます。'
+        '地図掲載の9サイトに加え、大手婚活・趣味・地域サイトも' + pref.full + '周辺で直接チェックできる'
       )
     );
 
@@ -1072,7 +1072,7 @@
     dom.eventList.textContent = '';
     if (results.length === 0) {
       const empty = el('li', 'empty-state');
-      empty.appendChild(el('p', '', 'この条件ではイベントが見つかりませんでした。'));
+      empty.appendChild(el('p', '', 'この条件ではイベントが見つからない'));
       const near = nearestOutside();
       const emptyActions = el('div', 'empty-state-actions');
       if (state.age != null && !state.includeUnknownAge && unknownAgeCount > 0) {
@@ -1135,7 +1135,7 @@
             el(
               'p',
               'empty-state-sub',
-              '最寄りの掲載イベントは ' + areaLabel + '（約 ' + formatDistance(near.distance) + ' 先・検索上限 ' + MAX_RADIUS_KM + 'km の外）です。'
+              '最寄りの掲載イベントは ' + areaLabel + '（約 ' + formatDistance(near.distance) + ' 先・検索上限 ' + MAX_RADIUS_KM + 'km の外）'
             )
           );
           const moveBtn = el('button', 'btn btn-secondary btn-sm', areaLabel + ' を中心にする');
@@ -1177,11 +1177,11 @@
     if (dom.sampleNote) {
       if (state.isSample) {
         dom.sampleNote.textContent =
-          '※ 表示しているのはデモ用のサンプルイベントです（実在のイベントではありません）。申し込みリンクや情報源一覧から各エリアの実在イベントを検索・申し込みできます。';
+          '※ 表示中はデモ用のサンプルイベント（実在しない）。申し込みリンクや情報源一覧から各エリアの実在イベントを検索・申し込みできる';
         dom.sampleNote.hidden = false;
       } else {
         dom.sampleNote.textContent =
-          '※ 街コンジャパン・オミカレ・フィオーレパーティー・OTOCON・シャンクレール・Rooters・e-venz・こくちーずプロ・つなげーとの公開情報をもとに毎日自動更新しています。最新の空席・料金・開催可否は各公式サイトでご確認ください。';
+          '※ 街コンジャパン・オミカレ・フィオーレパーティー・OTOCON・シャンクレール・Rooters・e-venz・こくちーずプロ・つなげーとの公開情報をもとに毎日自動更新。最新の空席・料金・開催可否は各公式サイトで確認';
         dom.sampleNote.hidden = false;
       }
     }
@@ -1306,7 +1306,7 @@
   function locate(opts) {
     const silent = Boolean(opts && opts.silent);
     if (!('geolocation' in navigator)) {
-      if (!silent) showToast('このブラウザは位置情報に対応していません');
+      if (!silent) showToast('このブラウザは位置情報に非対応');
       return;
     }
     const reqSeq = centerSeq;
@@ -1323,9 +1323,9 @@
         if (!silent) dom.locateBtn.disabled = false;
         if (silent) return;
         if (err && err.code === 1) {
-          showToast('位置情報の利用が許可されていません。地名検索か地図タップで指定してください');
+          showToast('位置情報が許可されていない。地名検索か地図タップで指定');
         } else {
-          showToast('現在地を取得できませんでした');
+          showToast('現在地を取得できなかった');
         }
       },
       { enableHighAccuracy: false, timeout: 12000, maximumAge: 5 * 60 * 1000 }
@@ -1398,7 +1398,7 @@
       el(
         'p',
         'sources-section-desc',
-        '各サイトの公開イベント情報を毎日自動で収集・更新しています。情報源ごとの絞り込みや公式サイトへの直接移動ができます。'
+        '各サイトの公開イベント情報を毎日自動で収集・更新。情報源ごとの絞り込みや公式サイトへの直接移動ができる'
       )
     );
     const grid1 = el('div', 'sources-modal-grid');
@@ -1452,7 +1452,7 @@
       el(
         'p',
         'sources-section-desc',
-        pref.full + '周辺の大手婚活パーティー・趣味コン・地域イベントサイトへ直接移動して探せます。'
+        pref.full + '周辺の大手婚活パーティー・趣味コン・地域イベントサイトへ直接移動して探せる'
       )
     );
     const grid2 = el('div', 'sources-modal-grid');
@@ -1578,13 +1578,13 @@
 
     let descText;
     if (lic.isAdFree) {
-      descText = 'HisatorNotebook ' + lic.plan.toUpperCase() + ' の利用者 ID で広告を非表示にしています。広告は表示されません。';
+      descText = 'HisatorNotebook ' + lic.plan.toUpperCase() + ' の利用者 ID で広告を非表示中';
     } else if (lic.reason === 'lapsed') {
-      descText = '登録した利用者 ID をログイン済みのアカウントとして確認できなくなったため、広告表示に戻りました。';
+      descText = '登録した利用者 ID をログイン済みのアカウントとして確認できないため、広告表示に戻した';
     } else if (lic.reason === 'unverified') {
-      descText = 'しばらく利用者 ID を確認できていないため、広告表示に戻っています。インターネットに接続すると自動で再確認します。';
+      descText = '利用者 ID を確認できないため、広告表示に戻っている。接続すると自動で再確認する';
     } else {
-      descText = 'HisatorNotebook に Google アカウントでログインしている方は、Free プランでも利用者 ID (UID) を入力すると広告が非表示になります。';
+      descText = 'HisatorNotebook に Google アカウントでログイン済みなら、Free プランでも利用者 ID (UID) の入力で広告を非表示にできる';
     }
     statusBox.appendChild(el('p', 'license-status-desc', descText));
 
@@ -1617,7 +1617,7 @@
     field.appendChild(label);
     field.appendChild(input);
     field.appendChild(
-      el('span', 'field-hint', 'HisatorNotebook の設定 →「Google アカウント」にある「利用者 ID (UID)」をコピーして貼り付けてください。')
+      el('span', 'field-hint', 'HisatorNotebook の設定 →「Google アカウント」にある「利用者 ID (UID)」をコピーして貼り付け')
     );
 
     const verifyBtn = el('button', 'btn btn-primary', '確認して広告を非表示にする');
@@ -1628,12 +1628,12 @@
     form.appendChild(verifyBtn);
 
     const errorText = {
-      empty: '利用者 ID (UID) を入力してください。',
-      format: '利用者 ID の形式が正しくありません。HisatorNotebook からコピーした ID をそのまま貼り付けてください。',
-      'not-pro': 'この利用者 ID はログイン済みのアカウントではありません。HisatorNotebook の設定 →「Google アカウント」でログインしてから、そこに表示される利用者 ID を入力してください。',
-      'rate-limit': '確認の回数が多すぎます。1分ほど待ってから再度お試しください。',
-      storage: 'ブラウザの保存領域が利用できないため、登録できません。',
-      network: '確認できませんでした。インターネット接続を確認して、しばらくしてから再度お試しください。',
+      empty: '利用者 ID (UID) を入力',
+      format: '利用者 ID の形式が正しくない。HisatorNotebook からコピーした ID をそのまま貼り付け',
+      'not-pro': 'この利用者 ID はログイン済みのアカウントではない。HisatorNotebook の設定 →「Google アカウント」でログインし、表示される利用者 ID を入力',
+      'rate-limit': '確認回数が多すぎる。1分ほど待って再試行',
+      storage: 'ブラウザの保存領域が使えないため登録できない',
+      network: '確認できなかった。接続を確認し、しばらくして再試行',
     };
 
     form.addEventListener('submit', async function (e) {
@@ -1653,7 +1653,7 @@
       }
       licenseMessage = {
         kind: 'success',
-        text: 'HisatorNotebook ' + res.status.plan.toUpperCase() + ' を確認しました！広告を非表示にしました。',
+        text: 'HisatorNotebook ' + res.status.plan.toUpperCase() + ' を確認。広告を非表示にした',
       };
       if (activeDialogName === 'license') renderLicensePanel();
     });
@@ -1758,14 +1758,14 @@
         const hit = await geocode(q);
         if (myReqId !== geocodeReqId) return;
         if (!hit) {
-          showToast('「' + q + '」が見つかりませんでした');
+          showToast('「' + q + '」が見つからない');
         } else if (startSeq === centerSeq) {
           dom.placeInput.blur();
           setCenter(hit.lat, hit.lng, hit.label, { fit: true });
         }
       } catch (_) {
         if (myReqId !== geocodeReqId) return;
-        showToast('地名検索に失敗しました。時間をおいて再度お試しください');
+        showToast('地名検索に失敗。時間をおいて再試行');
       } finally {
         if (myReqId === geocodeReqId) btn.disabled = false;
       }
@@ -1820,7 +1820,7 @@
         const raw = dom.ageInput.value.trim();
         const badInput = Boolean(dom.ageInput.validity && dom.ageInput.validity.badInput);
         if ((raw !== '' || badInput) && parseUserAge(raw) == null) {
-          showToast('年齢は18〜99歳の間で入力してください');
+          showToast('年齢は18〜99歳で入力');
         } else if (state.age != null) {
           dom.ageInput.value = String(state.age);
         }
@@ -1932,7 +1932,7 @@
         }
       }
       const copied = await copyText(url);
-      showToast(copied ? 'この条件のURLをコピーしました' : 'URLをコピーできませんでした');
+      showToast(copied ? 'この条件のURLをコピー' : 'URLをコピーできなかった');
     });
 
     // Dialogs

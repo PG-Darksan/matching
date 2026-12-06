@@ -1477,7 +1477,7 @@ def fetch_otocon(now: dt.datetime) -> list[dict[str, Any]]:
                 age_male_max=m_max,
                 age_female_min=f_min,
                 age_female_max=f_max,
-                description=theme or "OTOCON（おとコン）主催の少人数・会話重視の婚活パーティー。",
+                description=theme or "OTOCON（おとコン）主催の少人数・会話重視の婚活パーティー",
             )
             if ev:
                 results.append(ev)
@@ -1565,7 +1565,7 @@ def fetch_chaneclaire(now: dt.datetime) -> list[dict[str, Any]]:
                 age_female_max=f_max,
                 price_male=pm,
                 price_female=pf,
-                description="シャンクレール主催の婚活パーティー・街コンイベント。",
+                description="シャンクレール主催の婚活パーティー・街コン",
             )
             if ev:
                 results.append(ev)
