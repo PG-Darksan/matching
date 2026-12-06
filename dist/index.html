@@ -33,12 +33,6 @@
           </span>
           <span class="brand-name">出会いレーダー</span>
         </a>
-
-        <button type="button" class="ad-header-btn" id="header-ad-btn" data-open-ad aria-label="広告：HisatorNotebook のご紹介を見る" title="広告：HisatorNotebook のご紹介を見る">
-          <img class="ad-header-logo" src="./ad/hisator-logo.webp" width="22" height="22" alt="" decoding="async">
-          <span class="ad-header-name">HisatorNotebook</span>
-          <span class="ad-header-tag">広告</span>
-        </button>
       </div>
     </header>
 
@@ -139,6 +133,16 @@
       </section>
     </main>
 
+    <aside class="ad-slot" id="ad-slot" aria-label="広告">
+      <span class="ad-slot-tag">広告</span>
+      <img class="ad-slot-logo" src="./ad/hisator-logo.webp" width="32" height="32" alt="" decoding="async">
+      <div class="ad-slot-text">
+        <p class="ad-slot-name">HisatorNotebook</p>
+        <p class="ad-slot-desc">マインドマップ・ノート・PDF・AI を 1 つのアプリに</p>
+      </div>
+      <a class="btn btn-primary btn-sm" href="https://hisator-notebook.com/" target="_blank" rel="sponsored noopener noreferrer">公式サイト ↗</a>
+    </aside>
+
     <footer class="site-footer">
       <div class="container footer-inner">
         <div class="footer-brand">
@@ -151,6 +155,7 @@
         <div class="footer-links">
           <button type="button" class="footer-link-btn" data-open-sources>情報源一覧</button>
           <button type="button" class="footer-link-btn" id="footer-license-btn" data-open-license>広告非表示</button>
+          <a class="footer-link-btn" href="https://hisator-notebook.com/" target="_blank" rel="sponsored noopener noreferrer">HisatorNotebook (PR)</a>
           <a class="footer-link-btn" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">地図データ © OpenStreetMap</a>
         </div>
       </div>
@@ -189,46 +194,6 @@
     </div>
   </div>
 
-  <!-- Dialog: 30分に1回、画面中央に表示する広告 -->
-  <div class="modal-overlay ad-overlay" id="dialog-ad-popup" role="dialog" aria-modal="true" aria-labelledby="dialog-ad-title" hidden>
-    <div class="modal-panel ad-modal-panel">
-      <div class="ad-hero">
-        <div class="ad-hero-top">
-          <span class="ad-label">広告 · 30分に1回表示</span>
-          <button type="button" class="modal-close ad-close" data-dialog-close aria-label="閉じる">
-            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <path d="M5 5l10 10M15 5 5 15"/>
-            </svg>
-          </button>
-        </div>
-        <div class="ad-hero-brand">
-          <img class="ad-hero-logo" src="./ad/hisator-logo.webp" width="64" height="64" alt="HisatorNotebook" decoding="async">
-          <div>
-            <span class="ad-promo-eyebrow">SPONSORED</span>
-            <p class="ad-hero-name">HisatorNotebook</p>
-          </div>
-        </div>
-        <h2 class="modal-title ad-promo-title" id="dialog-ad-title" tabindex="-1">知識を整理する&#8203;オールインワンAIワークスペース</h2>
-      </div>
-      <div class="modal-body ad-body">
-        <p class="ad-promo-desc"><strong>HisatorNotebook</strong> は、マインドマップ・ノート・PDF/文書編集・動画メモ・AI連携を一つにまとめた学習・仕事向けワークスペースです。</p>
-        <ul class="ad-features">
-          <li>マインドマップ</li>
-          <li>ノート・PDF編集</li>
-          <li>動画メモ</li>
-          <li>AI連携</li>
-        </ul>
-        <div class="ad-promo-actions">
-          <a class="btn btn-primary" id="ad-popup-visit-link" href="https://hisator-notebook.com/" target="_blank" rel="sponsored noopener noreferrer">HisatorNotebook を詳しく見る ↗</a>
-          <button type="button" class="btn btn-secondary" id="ad-popup-license-btn">HisatorNotebook のログインで広告を非表示</button>
-        </div>
-        <p class="ad-promo-note">HisatorNotebook に <strong>ログイン</strong> している方は（Free プランでも可）、「広告非表示」から利用者 ID を登録するとこの広告が非表示になります。</p>
-        <div class="ad-popup-footer">
-          <button type="button" class="btn btn-secondary btn-sm" id="ad-popup-dismiss-btn" data-dialog-close>閉じる（次は30分後）</button>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
